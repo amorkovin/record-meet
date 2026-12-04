@@ -1,0 +1,4 @@
+build/
+RecordMeet.xcodeproj/
+Support/Info.plist
+.DS_Store

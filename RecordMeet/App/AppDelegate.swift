@@ -1,0 +1,547 @@
+import AppKit
+import AVFoundation
+import Carbon.HIToolbox
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private enum DefaultsKey {
+        static let source = "source"
+        static let keepTracks = "keepTracks"
+        static let skipTranscription = "skipTranscription"
+        static let engine = "transcriptionEngine"
+        static let language = "transcriptionLanguage"
+        static let skipMeetingPrompt = "skipMeetingPrompt"
+    }
+
+    private var statusItem: NSStatusItem!
+    private var session: RecordingSession?
+    private var isStarting = false
+    private var isExporting = false
+    private var isTranscribing = false
+    /// Non-nil while the Whisper model is being downloaded or prepared; shown next to the icon.
+    private var whisperDownloadStatus: String?
+    private var timer: Timer?
+    private var lastRecording: URL?
+    private var lastTranscript: URL?
+    private var quitWhenIdle = false
+    private var testDuration: Double?
+    private var meetingDetector: MeetingDetector?
+    private let controls = RecordingControls()
+    private let settings = SettingsModel()
+    /// True when the current recording overlapped a detected meeting, so its end is worth a question.
+    private var recordingSawMeeting = false
+
+    // MARK: - Settings
+
+    private var source: SystemAudioRecorder.Source {
+        get { SystemAudioRecorder.Source(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.source) ?? "") ?? .teams }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: DefaultsKey.source) }
+    }
+
+    private var keepTracks: Bool {
+        get { UserDefaults.standard.bool(forKey: DefaultsKey.keepTracks) }
+        set { UserDefaults.standard.set(newValue, forKey: DefaultsKey.keepTracks) }
+    }
+
+    private var promptOnMeeting: Bool {
+        get { !UserDefaults.standard.bool(forKey: DefaultsKey.skipMeetingPrompt) }
+        set { UserDefaults.standard.set(!newValue, forKey: DefaultsKey.skipMeetingPrompt) }
+    }
+
+    private var transcribeAfterRecording: Bool {
+        get { !UserDefaults.standard.bool(forKey: DefaultsKey.skipTranscription) }
+        set { UserDefaults.standard.set(!newValue, forKey: DefaultsKey.skipTranscription) }
+    }
+
+    private var preferredEngine: TranscriptionEngine {
+        get { TranscriptionEngine(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.engine) ?? "") ?? .apple }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: DefaultsKey.engine) }
+    }
+
+    private var language: TranscriptionLanguage {
+        get {
+            TranscriptionLanguage(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.language) ?? "")
+                ?? TranscriptionLanguage.auto.fixed
+        }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: DefaultsKey.language) }
+    }
+
+    /// The engine that will actually run: the preferred one when usable, else the other one.
+    private var activeEngine: TranscriptionEngine? {
+        if Transcriber.isUsable(preferredEngine) { return preferredEngine }
+        return [.apple, .whisper].first(where: Transcriber.isUsable)
+    }
+
+    // MARK: - Launch
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+        refreshStatusItem()
+
+        HotKeys.shared.setHandler(for: .record) { [weak self] in self?.toggleRecording() }
+        HotKeys.shared.setHandler(for: .microphone) { [weak self] in self?.toggleMicrophone() }
+        HotKeys.shared.setHandler(for: .pause) { [weak self] in self?.togglePause() }
+        HotKeys.shared.reload()
+        settings.downloadWhisper = { [weak self] in self?.downloadWhisper() }
+        settings.deleteWhisper = { [weak self] in self?.deleteWhisper() }
+        settings.transcribeFile = { [weak self] in self?.transcribeFile() }
+        controls.onPause = { [weak self] in self?.togglePause() }
+        controls.onMicrophone = { [weak self] in self?.toggleMicrophone() }
+        controls.onStop = { [weak self] in self?.stopRecording() }
+
+        runDevelopmentCommand()
+        // One-shot development runs must not pop up questions.
+        if !quitWhenIdle { startMeetingDetector() }
+    }
+
+    private func startMeetingDetector() {
+        // `--detect-bundle <prefix>` watches another app instead of Teams, to test without a call.
+        let arguments = CommandLine.arguments
+        var testPrefix: String?
+        if let index = arguments.firstIndex(of: "--detect-bundle"), index + 1 < arguments.count {
+            testPrefix = arguments[index + 1]
+        }
+        let detector = MeetingDetector(testPrefix: testPrefix)
+        detector.onChange = { [weak self] meeting in self?.meetingChanged(meeting) }
+        detector.start()
+        meetingDetector = detector
+    }
+
+    private func meetingChanged(_ meeting: Meeting?) {
+        PromptPanel.shared.dismiss()
+        // The recorder needs to know which browser to capture, whether or not questions are on.
+        // A recording in progress keeps its browser when the meeting seems to end.
+        if let meeting {
+            MeetingApps.recordingBrowserPrefixes = meeting.browserPrefixes
+            session?.refreshRecordedApps()
+        } else if session == nil {
+            MeetingApps.recordingBrowserPrefixes = []
+        }
+        guard promptOnMeeting else { return }
+        if let meeting {
+            if session != nil {
+                recordingSawMeeting = true
+            } else if !isStarting, !isExporting {
+                PromptPanel.shared.show(
+                    title: meeting.title, message: "Записать его?",
+                    confirm: "Записать", cancel: "Не сейчас", timeout: 30
+                ) { [weak self] in
+                    guard let self else { return }
+                    self.startRecording(source: self.source)
+                }
+            }
+        } else if session != nil, recordingSawMeeting {
+            // Only a question: stopping by mistake would lose the rest of a meeting.
+            PromptPanel.shared.show(
+                title: "Митинг закончился", message: "Остановить запись?",
+                confirm: "Остановить", cancel: "Продолжить", timeout: 60
+            ) { [weak self] in self?.stopRecording() }
+        }
+    }
+
+    /// Development aids; each one does its job and quits.
+    ///   --test-record <seconds> [--teams]      record, export (and transcribe if enabled)
+    ///   --transcribe <audio file>              write <file>.txt next to it
+    ///   --download-whisper                     download and prepare the Whisper model
+    ///   --chunks <audio file>                  log how the file is cut for the cloud engines
+    ///   --test-record <seconds> --pause-test   pauses seconds 3 to 6 of the test recording
+    /// `--engine apple|whisper` and `--lang en|ru|auto` override the saved settings for the run.
+    private func runDevelopmentCommand() {
+        let arguments = CommandLine.arguments
+        func value(_ flag: String) -> String? {
+            guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
+            return arguments[index + 1]
+        }
+        let engine = value("--engine").flatMap(TranscriptionEngine.init(rawValue:))
+        let language = value("--lang").flatMap(TranscriptionLanguage.init(rawValue:))
+
+        if let seconds = value("--test-record").flatMap(Double.init) {
+            quitWhenIdle = true
+            testDuration = seconds
+            startRecording(source: arguments.contains("--teams") ? .teams : .allSystem)
+        } else if let path = value("--transcribe") {
+            quitWhenIdle = true
+            let url = URL(fileURLWithPath: path)
+            transcribe(tracks: [(url, nil)], to: url.deletingPathExtension().appendingPathExtension("txt"),
+                       engine: engine, language: language) { _ in }
+        } else if let path = value("--chunks") {
+            // Shows how a file would be cut for the cloud engines; sends nothing anywhere.
+            do {
+                let samples = try AudioChunker.load(URL(fileURLWithPath: path))
+                let chunks = AudioChunker.chunks(samples)
+                let total = chunks.reduce(0.0) { $0 + Double($1.samples.count) / AudioChunker.sampleRate }
+                Log.write(String(format: "Chunks for %@: %.1f s of audio -> %d fragment(s), %.1f s of speech",
+                                 path, Double(samples.count) / AudioChunker.sampleRate, chunks.count, total))
+                for chunk in chunks {
+                    Log.write(String(format: "  %.2f s + %.2f s, wav %d bytes", chunk.start,
+                                     Double(chunk.samples.count) / AudioChunker.sampleRate, AudioChunker.wav(chunk.samples).count))
+                }
+            } catch {
+                Log.write("Chunks failed: \(error)")
+            }
+            quitWhenIdle = true
+            quitIfRequested()
+        } else if let bundleID = value("--tabs") {
+            // What the meeting-tab check says about a browser, e.g. --tabs com.google.Chrome
+            quitWhenIdle = true
+            DispatchQueue.global().async {
+                Log.write("Tabs of \(bundleID): \(MeetingDetector.describeTabCheck(bundleID: bundleID))")
+                DispatchQueue.main.async { self.quitIfRequested() }
+            }
+        } else if let folder = value("--preview") {
+            // Renders the menu bar icons and the recording window into PNG files.
+            quitWhenIdle = true
+            Preview.write(to: URL(fileURLWithPath: folder))
+            quitIfRequested()
+        } else if let folder = value("--settings-preview") {
+            // Opens the settings and saves a picture of each tab; the keychain is not read.
+            quitWhenIdle = true
+            SettingsPreview.skipKeychain()
+            SettingsWindowController.shared.show(settings)
+            for index in 0..<4 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + Double(index) * 1.2) {
+                    SettingsWindowController.shared.select(tab: index)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4 + Double(index) * 1.2) {
+                    guard let window = SettingsWindowController.shared.window else { return }
+                    Preview.capture(window, to: URL(fileURLWithPath: folder).appendingPathComponent("settings-\(index).png"))
+                    if index == 3 { self.quitIfRequested() }
+                }
+            }
+        } else if let name = value("--verify-key"), let provider = CloudProvider(rawValue: name) {
+            // --verify-key openai|google --key <key>: what the service says about a key.
+            quitWhenIdle = true
+            let key = value("--key") ?? ""
+            Task { @MainActor in
+                Log.write("Key check for \(provider.title): \(await provider.verify(apiKey: key))")
+                self.quitIfRequested()
+            }
+        } else if arguments.contains("--settings") {
+            SettingsWindowController.shared.show(settings)
+        } else if arguments.contains("--download-whisper") {
+            quitWhenIdle = true
+            downloadWhisper()
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Never lose a recording to Quit: stop, export, then terminate. A transcription in
+        // progress is abandoned; the raw tracks stay on disk in that case.
+        guard session != nil || isExporting else { return .terminateNow }
+        quitWhenIdle = true
+        if session != nil { stopRecording() }
+        return .terminateCancel
+    }
+
+    private func quitIfRequested() {
+        guard quitWhenIdle, session == nil, !isExporting, !isTranscribing, whisperDownloadStatus == nil else { return }
+        quitWhenIdle = false
+        // Let the log queue flush.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) }
+    }
+
+    // MARK: - Menu
+
+    /// Only what is needed during a meeting; everything else is in the settings window.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+
+        if let session {
+            menu.addItem(item(session.isPaused ? "Продолжить запись" : "Пауза", #selector(togglePause), shortcut: .pause))
+            menu.addItem(item("Остановить запись", #selector(toggleRecording), shortcut: .record))
+            if session.hasMicrophone {
+                let mic = item("Мой микрофон в записи", #selector(toggleMicrophone), shortcut: .microphone)
+                mic.state = session.isMicrophoneMuted ? .off : .on
+                menu.addItem(mic)
+            } else {
+                menu.addItem(disabled("Микрофон недоступен, пишу только участников"))
+            }
+        } else if isExporting {
+            menu.addItem(disabled("Сохраняю запись…"))
+        } else {
+            menu.addItem(item("Начать запись", #selector(toggleRecording), shortcut: .record))
+        }
+        if isTranscribing {
+            menu.addItem(disabled("Расшифровываю…"))
+        }
+        if let whisperDownloadStatus {
+            menu.addItem(disabled("Модель Whisper: \(whisperDownloadStatus)"))
+        }
+
+        menu.addItem(.separator())
+        menu.addItem(item("Открыть папку записей", #selector(openFolder)))
+        let preferences = item("Настройки…", #selector(openSettings))
+        preferences.keyEquivalent = ","
+        preferences.keyEquivalentModifierMask = [.command]
+        menu.addItem(preferences)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Выйти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    private func item(_ title: String, _ action: Selector, shortcut: ShortcutAction? = nil) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        // Shown next to the item; keys without a single character (F5, arrows) are left out.
+        if let shortcut = shortcut?.shortcut, shortcut.label.count == 1, shortcut.label != "␣" {
+            item.keyEquivalent = shortcut.label.lowercased()
+            item.keyEquivalentModifierMask = shortcut.menuModifiers
+        }
+        return item
+    }
+
+    private func disabled(_ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
+    }
+
+    // MARK: - Actions
+
+    @objc private func toggleRecording() {
+        if session != nil {
+            stopRecording()
+        } else {
+            startRecording(source: source)
+        }
+    }
+
+    @objc private func togglePause() {
+        guard let session else { return }
+        session.isPaused.toggle()
+        Log.write(session.isPaused ? "Recording paused" : "Recording resumed")
+        refreshStatusItem()
+    }
+
+    @objc private func toggleMicrophone() {
+        guard let session, session.hasMicrophone else { return }
+        session.isMicrophoneMuted.toggle()
+        refreshStatusItem()
+    }
+
+    @objc private func openLastTranscript() {
+        guard let lastTranscript else { return }
+        NSWorkspace.shared.open(lastTranscript)
+    }
+
+    @objc private func openFolder() {
+        try? FileManager.default.createDirectory(at: RecordingSession.folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(RecordingSession.folder)
+    }
+
+    @objc private func openSettings() {
+        SettingsWindowController.shared.show(settings)
+    }
+
+    @objc private func transcribeFile() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio, .movie]
+        panel.directoryURL = RecordingSession.folder
+        panel.message = "Выберите запись для расшифровки"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        transcribe(tracks: [(url, nil)], to: url.deletingPathExtension().appendingPathExtension("txt")) { [weak self] succeeded in
+            if succeeded { self?.openLastTranscript() }
+        }
+    }
+
+    // MARK: - Whisper model
+
+    @objc private func downloadWhisper() {
+        guard whisperDownloadStatus == nil, !WhisperModel.shared.isDownloaded else {
+            quitIfRequested()
+            return
+        }
+        whisperDownloadStatus = "загрузка 0%"
+        refreshStatusItem()
+        Log.write("Whisper: downloading \(WhisperModel.variant)")
+        Task { @MainActor in
+            do {
+                try await WhisperModel.shared.download { fraction in
+                    DispatchQueue.main.async {
+                        self.whisperDownloadStatus = fraction.map { "загрузка \(Int($0 * 100))%" } ?? "подготовка…"
+                        self.refreshStatusItem()
+                    }
+                }
+                Log.write("Whisper: model is ready")
+                // The user asked for Whisper by downloading it: switch to it.
+                self.preferredEngine = .whisper
+            } catch {
+                Log.write("Whisper: download failed: \(error.localizedDescription)")
+                if !self.quitWhenIdle { self.showError("Не удалось скачать модель Whisper", error) }
+            }
+            // Progress callbacks hop through the main queue; clear the status after the last one.
+            DispatchQueue.main.async {
+                self.whisperDownloadStatus = nil
+                self.refreshStatusItem()
+                self.quitIfRequested()
+            }
+        }
+    }
+
+    @objc private func deleteWhisper() {
+        WhisperModel.shared.delete()
+        Log.write("Whisper: model deleted")
+        refreshStatusItem()
+    }
+
+    // MARK: - Recording
+
+    private func startRecording(source: SystemAudioRecorder.Source) {
+        guard session == nil, !isStarting, !isExporting else { return }
+        isStarting = true
+        PromptPanel.shared.dismiss()
+        let meeting = meetingDetector?.current
+        recordingSawMeeting = meeting != nil
+        let name = meeting?.shortName ?? "Meeting"
+        // Shows the system microphone prompt on first use.
+        AVCaptureDevice.requestAccess(for: .audio) { granted in
+            DispatchQueue.main.async {
+                self.isStarting = false
+                do {
+                    let session = try RecordingSession(source: source, name: name, useMicrophone: granted)
+                    self.session = session
+                    self.refreshStatusItem()
+                    RecordingPanel.shared.show(self.controls)
+                    Log.write("Recording started (source: \(source.rawValue), microphone: \(session.hasMicrophone))")
+                    self.timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+                        self?.refreshStatusItem()
+                    }
+                    if CommandLine.arguments.contains("--pause-test") {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.togglePause() }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.togglePause() }
+                    }
+                    if let testDuration = self.testDuration {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + testDuration) { [weak self] in self?.stopRecording() }
+                    }
+                } catch {
+                    Log.write("Recording failed to start: \(error.localizedDescription)")
+                    self.showError("Не удалось начать запись", error)
+                }
+                self.refreshStatusItem()
+            }
+        }
+    }
+
+    private func stopRecording() {
+        guard let session else { return }
+        self.session = nil
+        PromptPanel.shared.dismiss()
+        RecordingPanel.shared.close()
+        if meetingDetector?.current == nil { MeetingApps.recordingBrowserPrefixes = [] }
+        timer?.invalidate()
+        timer = nil
+        isExporting = true
+        refreshStatusItem()
+        let keepTracks = self.keepTracks || testDuration != nil
+        session.stop { result in
+            self.isExporting = false
+            switch result {
+            case .success(let url):
+                self.lastRecording = url
+                Log.write("Recording saved: \(url.path)")
+                // Quit was requested mid-recording: leave at once, the tracks stay for later.
+                if self.transcribeAfterRecording, self.activeEngine != nil, !(self.quitWhenIdle && self.testDuration == nil) {
+                    self.transcribe(tracks: session.tracks, to: session.transcriptURL) { succeeded in
+                        // Keep the raw tracks if the transcription failed: it can be redone from them.
+                        if succeeded, !keepTracks { session.removeTracks() }
+                    }
+                } else if !keepTracks, !self.transcribeAfterRecording {
+                    session.removeTracks()
+                }
+            case .failure(let error):
+                // The raw tracks are the only copy of the recording now: they stay.
+                Log.write("Export failed: \(error.localizedDescription)")
+                if !self.quitWhenIdle { self.showError("Не удалось сохранить запись", error) }
+            }
+            self.refreshStatusItem()
+            self.quitIfRequested()
+        }
+    }
+
+    // MARK: - Transcription
+
+    private func transcribe(
+        tracks: [(url: URL, speaker: String?)], to output: URL,
+        engine: TranscriptionEngine? = nil, language: TranscriptionLanguage? = nil,
+        completion: @escaping (Bool) -> Void
+    ) {
+        guard !isTranscribing, let engine = engine ?? activeEngine else {
+            completion(false)
+            quitIfRequested()
+            return
+        }
+        let language = language ?? self.language
+        isTranscribing = true
+        refreshStatusItem()
+        let started = Date()
+        Log.write("Transcription started (engine: \(engine.rawValue), language: \(language.rawValue))")
+        Task { @MainActor in
+            var succeeded = false
+            do {
+                let segments = try await Transcriber.run(tracks: tracks, engine: engine, language: language)
+                try Transcript.render(segments).write(to: output, atomically: true, encoding: .utf8)
+                self.lastTranscript = output
+                succeeded = true
+                Log.write(String(format: "Transcript saved in %.1f s (%d segments): %@",
+                                 Date().timeIntervalSince(started), segments.count, output.path))
+            } catch {
+                Log.write("Transcription failed: \(error)")
+                if !self.quitWhenIdle { self.showError("Не удалось расшифровать запись", error) }
+            }
+            self.isTranscribing = false
+            completion(succeeded)
+            self.refreshStatusItem()
+            self.quitIfRequested()
+        }
+    }
+
+    // MARK: - Status item
+
+    private func refreshStatusItem() {
+        guard let button = statusItem.button else { return }
+        // The icon itself never changes shape: recording turns it red, background work adds a badge.
+        var symbol = "record.circle"
+        var tint: NSColor?
+        var title = ""
+        if let session {
+            let muted = session.hasMicrophone && session.isMicrophoneMuted
+            symbol = session.isPaused ? "pause.circle.fill" : muted ? "mic.slash.circle.fill" : "record.circle.fill"
+            tint = session.isPaused ? .systemOrange : .systemRed
+            controls.elapsed = session.elapsed
+            controls.isPaused = session.isPaused
+            controls.hasMicrophone = session.hasMicrophone
+            controls.isMicrophoneMuted = session.isMicrophoneMuted
+            title = " " + controls.time
+        } else if let whisperDownloadStatus {
+            title = " Whisper: \(whisperDownloadStatus)"
+        }
+        var badge: StatusIcon.Badge?
+        if isTranscribing {
+            badge = .transcribing
+        } else if isExporting || whisperDownloadStatus != nil {
+            badge = .saving
+        }
+
+        // The settings window follows the same state.
+        if settings.whisperStatus != whisperDownloadStatus { settings.whisperStatus = whisperDownloadStatus }
+        let downloaded = WhisperModel.shared.isDownloaded
+        if settings.whisperDownloaded != downloaded { settings.whisperDownloaded = downloaded }
+        if settings.isTranscribing != isTranscribing { settings.isTranscribing = isTranscribing }
+
+        button.image = StatusIcon.image(symbol: symbol, tint: tint, badge: badge)
+        button.imagePosition = .imageLeading
+        button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        button.title = title
+    }
+
+    private func showError(_ title: String, _ error: Error) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = error.localizedDescription
+        alert.runModal()
+    }
+}
