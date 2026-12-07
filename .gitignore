@@ -1,4 +1,13 @@
-build/
-RecordMeet.xcodeproj/
-Support/Info.plist
 .DS_Store
+# XcodeGen generates the project and Info.plist from project.yml
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+build/
+dist/
+Support/Info.plist
+*.p12
+*.key
+# Claude Code worktrees and local settings
+.claude/

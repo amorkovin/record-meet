@@ -20,24 +20,28 @@ final class SettingsWindowController {
     private var tabs: SettingsTabs?
 
     func show(_ model: SettingsModel) {
-        if window == nil {
-            let tabs = SettingsTabs()
-            tabs.tabStyle = .toolbar
-            tabs.add("General", "gearshape", GeneralSettings())
-            tabs.add("Recording", "waveform", RecordingSettings())
-            tabs.add("Transcription", "text.bubble", TranscriptionSettings(model: model))
-            tabs.add("Cloud Services", "cloud", CloudSettings())
-            let window = NSWindow(contentViewController: tabs)
-            window.styleMask = [.titled, .closable, .miniaturizable]
-            window.toolbarStyle = .preference
-            window.isReleasedWhenClosed = false
-            self.window = window
-            self.tabs = tabs
-            tabs.fitWindow(animated: false)
-            window.center()
-        }
+        prepare(model)
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Builds the window without putting it on screen.
+    func prepare(_ model: SettingsModel) {
+        guard window == nil else { return }
+        let tabs = SettingsTabs()
+        tabs.tabStyle = .toolbar
+        tabs.add("General", "gearshape", GeneralSettings())
+        tabs.add("Recording", "waveform", RecordingSettings())
+        tabs.add("Transcription", "text.bubble", TranscriptionSettings(model: model))
+        tabs.add("Cloud Services", "cloud", CloudSettings())
+        let window = NSWindow(contentViewController: tabs)
+        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.toolbarStyle = .preference
+        window.isReleasedWhenClosed = false
+        self.window = window
+        self.tabs = tabs
+        tabs.fitWindow(animated: false)
+        window.center()
     }
 
     /// macOS takes the focus away for its keychain password dialog and does not give it back to
@@ -51,6 +55,7 @@ final class SettingsWindowController {
     /// Development aid: switch to a tab by index.
     func select(tab index: Int) {
         tabs?.selectedTabViewItemIndex = index
+        tabs?.fitWindow(animated: false)
     }
 }
 

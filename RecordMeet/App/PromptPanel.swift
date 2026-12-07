@@ -60,7 +60,7 @@ private final class KeyablePanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
-private struct PromptView: View {
+struct PromptView: View {
     let title: String
     let message: String
     let confirm: String

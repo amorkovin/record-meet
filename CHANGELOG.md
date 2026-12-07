@@ -1,0 +1,21 @@
+# Changelog
+
+Notable changes to Record Meet. Newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.1.0] - not released yet
+
+A macOS menu bar app that records meetings and transcribes them to text (Swift, AppKit + SwiftUI, macOS 14.4+, Apple Silicon).
+
+#### Added
+
+- **Recording both sides of a meeting** into one MP3: the participants' voices from the meeting app (Microsoft Teams, Zoom or the browser that runs the meeting) or from all computer audio, and your voice from the microphone. App audio is captured through a Core Audio process tap, so no virtual audio driver is needed.
+- **Meeting detection.** A call in Microsoft Teams, Zoom or Google Meet brings up a question with a **Record** button; when the meeting ends, another one offers to stop.
+- **A recording window** with the elapsed time, pause, microphone on or off, and stop. It floats over full-screen meetings and never takes the focus.
+- **Transcription with "Me" and "Participants" labels** and time stamps, by one of four engines: Apple's built-in speech recognition (macOS 26+), a local Whisper model, OpenAI or Google Gemini with your own API key.
+- **Global keyboard shortcuts** for start and stop, pause, and the microphone; they can be changed in Settings.
+- **A settings window** with four tabs: General, Recording, Transcription and Cloud Services.
+- **API keys in the macOS Keychain**, checked with the service when saved.
+- **The interface is in English.**
+- **The recording window can be dragged from anywhere** on it and remembers where you left it.
+- **Packaging.** `scripts/package.sh` builds a signed Release app and writes a zip and a dmg.
+- **README pictures drawn from the app.** `scripts/screenshots.sh` redraws them, light and dark, without showing a window.

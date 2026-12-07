@@ -147,6 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     ///   --download-whisper                     download and prepare the Whisper model
     ///   --chunks <audio file>                  log how the file is cut for the cloud engines
     ///   --test-record <seconds> --pause-test   pauses seconds 3 to 6 of the test recording
+    ///   --readme-screenshots <folder>          draw the README pictures, off screen
     /// `--engine apple|whisper` and `--lang en|ru|auto` override the saved settings for the run.
     private func runDevelopmentCommand() {
         let arguments = CommandLine.arguments
@@ -210,6 +211,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if index == 3 { self.quitIfRequested() }
                 }
             }
+        } else if let folder = value("--readme-screenshots") {
+            // Draws the README pictures (light and dark) without showing a window.
+            quitWhenIdle = true
+            ReadmeScreenshots.write(to: URL(fileURLWithPath: folder), settings: settings) { self.quitIfRequested() }
         } else if let name = value("--verify-key"), let provider = CloudProvider(rawValue: name) {
             // --verify-key openai|google --key <key>: what the service says about a key.
             quitWhenIdle = true

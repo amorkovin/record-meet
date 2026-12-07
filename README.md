@@ -1,40 +1,239 @@
 # Record Meet
 
-A macOS menu bar app that records meetings and transcribes them to text.
+**Records your meetings and turns them into text, from the Mac menu bar.** Record Meet notices when a call starts in Microsoft Teams, Zoom or Google Meet and offers to record it. When you stop, you get one MP3 and a transcript that says who spoke: you or the other participants.
 
-- Records the participants' voices (audio from Microsoft Teams, Zoom, or the browser running the meeting — or all computer audio) and your microphone; the output is a single MP3.
-- Notices when a meeting starts in Teams, Zoom, or Google Meet and offers to record it.
-- Shows a small panel while recording: elapsed time, pause, mute your own microphone, stop.
-- Transcribes the recording with "Me" / "Participants" labels: with Apple's built-in speech recognition, a local Whisper model, or OpenAI / Google Gemini using your own key.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.png">
+    <img src="docs/screenshots/hero-light.png" alt="The question shown when a meeting starts in Microsoft Teams, with Record and Not Now buttons, and the small recording window with the time, pause, microphone and stop buttons" width="860">
+  </picture>
+</p>
 
-No virtual audio driver is needed: app audio is captured through a Core Audio process tap.
+<p align="center">
+  <b>Apple Silicon</b> &nbsp;·&nbsp; macOS 14.4 or later &nbsp;·&nbsp; <a href="#install">build from source</a>
+</p>
 
-## Requirements
+- **Notices the meeting for you.** A call in Microsoft Teams, Zoom or Google Meet (in the browser too) brings up a small question: record it? When the meeting ends, it asks whether to stop.
+- **Records both sides.** The participants' voices come from the meeting app's own audio, your voice from the microphone. The result is a single MP3.
+- **Only the meeting, not your music.** By default just the meeting app is captured, so notifications and music from other apps stay out of the recording. You can switch to all computer audio.
+- **No audio driver to install.** App audio is captured through a Core Audio process tap. There is no virtual device, and your sound settings stay as they are.
+- **A transcript with speakers.** Each line is marked "Me" or "Participants" and has a time stamp. The labels come from the two tracks, so they are never guessed.
+- **Four transcription engines.** Apple's built-in speech recognition and a local Whisper model run on your Mac. OpenAI and Google Gemini run in the cloud with your own API key.
+- **Stays out of the way.** It lives in the menu bar and has no Dock icon. A small window shows the time while recording, floats over full-screen meetings and never takes the focus.
+- **Private by default.** With a local engine nothing leaves your Mac. API keys are stored in the macOS Keychain.
 
-- An Apple Silicon Mac running macOS 14.4 or later (Apple's built-in speech recognition requires macOS 26).
-- To build: Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+## Transcription engines
 
-## Building
+Choose the engine in **Settings → Transcription**. If the chosen engine cannot run (for example the Whisper model is not downloaded), Record Meet uses another one that can.
 
-```bash
-scripts/build.sh Release
+| Engine | Where it runs | What it needs |
+|---|---|---|
+| **Apple built-in speech recognition** | On your Mac | macOS 26 or later; one fixed language |
+| **Whisper (local model)** | On your Mac | A one-time model download of about 630 MB |
+| **OpenAI (cloud)** | OpenAI's servers | An [OpenAI API key](https://platform.openai.com/api-keys) |
+| **Google Gemini (cloud)** | Google's servers | A [Google AI Studio key](https://aistudio.google.com/apikey) |
+
+The meeting language can be English, Russian or detected automatically (Apple's engine needs a fixed language). Whisper usually gives better Russian than Apple's engine.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-transcription-dark.png">
+    <img src="docs/screenshots/settings-transcription-light.png" alt="Settings → Transcription: the Transcribe after recording switch, the engine and meeting language, the Whisper model marked Downloaded, and a button to transcribe an existing audio file" width="560">
+  </picture>
+</p>
+
+A transcript is a plain text file next to the recording:
+
+```text
+[00:04] Participants: Good morning. Can everyone see my screen?
+
+[00:09] Me: Yes, we can see it.
+
+[00:12] Participants: Great. Let's start with the release plan.
 ```
 
-The script generates the Xcode project from `project.yml`, builds the app, and prints its path.
+## Install
 
-The MP3 encoder (LAME, LGPL) is already included in `Vendor/lame`; you can rebuild it from source with `scripts/build-lame.sh`. The app icon is drawn by `swift scripts/make-icon.swift`.
+There is no ready-made download yet, so build the app from source. You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 
-## Permissions
+1. Clone the repository and build:
 
-On first launch macOS asks for access to the microphone and to audio from other apps; detecting a meeting in the browser also needs permission to read tab addresses.
+   ```bash
+   scripts/build.sh Release
+   ```
 
-## Project layout
+   The last line of the output is the path of `RecordMeet.app`.
+2. Move `RecordMeet.app` to **Applications** and open it. A record circle appears in the menu bar.
+3. Start a recording from the menu, or press `⌃⌥⌘R`. macOS asks for the microphone and for audio from other apps (see [macOS permissions](#macos-permissions)).
+4. Stop the recording the same way. The MP3 and the transcript appear in `~/Music/Record Meet`.
+
+To make a `.dmg` and a `.zip` of the app, see [Development](#development).
+
+## Features
+
+### Recording
+
+When a meeting starts, a small question appears in the top right corner of the screen. Click **Record**, or ignore it and it goes away. You can also start and stop a recording at any time from the menu-bar menu or with a shortcut.
+
+While recording, a small window shows the time and three buttons: pause, your microphone on or off, and stop. Drag it anywhere, and it will be in the same place next time.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.png">
+    <img src="docs/screenshots/panel-light.png" alt="The recording window twice: recording at 12:34, and paused at 25:03 with the microphone turned off" width="530">
+  </picture>
+</p>
+
+| Shortcut | Action |
+|---|---|
+| `⌃⌥⌘R` | Start and stop recording |
+| `⌃⌥⌘P` | Pause and resume |
+| `⌃⌥⌘M` | Record my microphone on or off |
+
+The shortcuts work from any app and can be changed in **Settings → General**.
+
+The menu bar icon shows what Record Meet is doing:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/icons-dark.png">
+    <img src="docs/screenshots/icons-light.png" alt="The menu bar icon in five states: idle, recording, paused, saving and transcribing" width="524">
+  </picture>
+</p>
+
+Quitting during a recording does not lose it: Record Meet stops, saves the MP3 and then quits.
+
+### What is recorded
+
+**Settings → Recording** has two choices:
+
+| What to record | What goes into the recording |
+|---|---|
+| Meeting app only | Audio from Microsoft Teams, Zoom and the browser that runs the meeting |
+| All computer audio | Everything the Mac plays |
+
+Your microphone is recorded in both cases unless you turn it off. With **Keep separate tracks**, two extra files stay next to the recording: the participants' voices and your microphone.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-recording-dark.png">
+    <img src="docs/screenshots/settings-recording-light.png" alt="Settings → Recording: a choice between Meeting app only and All computer audio, and the Keep separate tracks switch" width="560">
+  </picture>
+</p>
+
+A meeting in a browser is recognized in Google Chrome, Safari, Microsoft Edge, Arc, Brave, Vivaldi and Opera. In Firefox, Record Meet sees that a call is running but cannot tell which service it is.
+
+### Transcription
+
+With **Transcribe after recording** turned on, the transcript is written as soon as the MP3 is saved. To transcribe a recording you already have, use **Choose Audio File…** in **Settings → Transcription**.
+
+For the cloud engines, Record Meet cuts out the silence and sends only the speech, in short pieces. That keeps the time stamps exact and means you do not pay for silence.
+
+### Settings
+
+One window with four tabs. Changes are saved as you make them.
+
+- **General** — the recordings folder, the question when a meeting starts, and the keyboard shortcuts.
+- **Recording** — what to record and whether to keep separate tracks.
+- **Transcription** — the engine, the meeting language and the Whisper model.
+- **Cloud Services** — the API key and model for OpenAI and Google Gemini. A key is checked with the service when you save it.
+
+<table>
+  <tr>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-general-dark.png">
+        <img src="docs/screenshots/settings-general-light.png" alt="Settings → General: the recordings folder, the Offer to record when a meeting starts switch, and three keyboard shortcuts">
+      </picture>
+    </td>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-cloud-dark.png">
+        <img src="docs/screenshots/settings-cloud-light.png" alt="Settings → Cloud Services: an API key field and a model field for OpenAI and for Google Gemini">
+      </picture>
+    </td>
+  </tr>
+</table>
+
+Record Meet follows the system appearance, light or dark.
+
+## macOS permissions
+
+macOS asks for each permission the first time it is needed.
+
+| Permission | Why |
+|---|---|
+| Microphone | To record your voice |
+| System audio recording | To record the participants' voices from the meeting app |
+| Automation (your browser) | To read the addresses of open tabs and tell a meeting from other microphone use |
+| Speech recognition | For Apple's built-in transcription |
+
+If you refuse the microphone, Record Meet records the participants only. If you refuse Automation, meetings in the browser are still noticed, but as a generic call.
+
+## Privacy
+
+- **Recordings stay on your Mac.** They are saved to the folder you choose and are never uploaded by Record Meet itself.
+- **Local engines send nothing.** With Apple's engine or Whisper, the audio does not leave your Mac. The Whisper model is downloaded once from Hugging Face.
+- **Cloud engines get the speech only.** With OpenAI or Google Gemini, the speech from the recording goes to that service over HTTPS, straight from your Mac, and is billed to your key.
+- **Keys** are stored in the macOS Keychain, not in the settings file.
+- Record Meet has no server of its own and sends no analytics.
+
+Tell the other participants that you are recording. In many places the law requires their consent.
+
+## Development
+
+Requirements: an Apple Silicon Mac with macOS 14.4 or later, Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). `RecordMeet.xcodeproj` is generated from `project.yml` and is not committed.
+
+```bash
+scripts/build.sh                 # Debug build into build/DerivedData; prints the .app path
+scripts/build.sh Release         # Release build
+scripts/package.sh               # Release build + build/dist/RecordMeet-<version>.zip and .dmg
+scripts/screenshots.sh           # redraws the README pictures in docs/screenshots
+```
+
+The scripts sign the app with the self-signed identity "Rekey Local Signing" when the Keychain has it (set `SIGNING_IDENTITY_NAME` to use another one). With a stable identity, macOS keeps the microphone and system audio permissions across rebuilds. Without one, the scripts sign ad hoc, and macOS asks for the permissions again after each build.
+
+The app depends on [WhisperKit](https://github.com/argmaxinc/WhisperKit) (a Swift package, fetched by Xcode) and on the LAME MP3 encoder. A built `libmp3lame.dylib` is in `Vendor/lame`; `scripts/build-lame.sh` rebuilds it from the official sources. LAME is under the LGPL, and its license is in `Vendor/lame/COPYING`.
+
+### Screenshots
+
+The pictures in this README are drawn off screen from the real views with sample settings; no window is shown and your own settings are not changed. After changing the UI, run `scripts/screenshots.sh`.
+
+### Project layout
 
 | Folder | Contents |
 |---|---|
-| `RecordMeet/App` | menu, recording panel, settings window |
+| `RecordMeet/App` | menu, recording window, the meeting question, settings window |
 | `RecordMeet/Audio` | audio recording, meeting detection, MP3 export |
-| `RecordMeet/Transcription` | transcription engines |
-| `RecordMeet/Support` | logging, keyboard shortcuts, keychain |
+| `RecordMeet/Transcription` | transcription engines and the transcript format |
+| `RecordMeet/Support` | logging, keyboard shortcuts, Keychain |
 
-Recordings are saved to `~/Music/Record Meet` by default; the log is at `~/Library/Logs/RecordMeet.log`.
+Project notes are in [CLAUDE.md](CLAUDE.md).
+
+## Settings and data
+
+| What | Where |
+|---|---|
+| Recordings and transcripts | `~/Music/Record Meet` (change it in **Settings → General**) |
+| Settings | macOS preferences, domain `com.andreymorkovin.recordmeet` |
+| API keys | Keychain, service `com.andreymorkovin.recordmeet` |
+| Log | `~/Library/Logs/RecordMeet.log` |
+
+A recording is named after the time and the meeting app, for example `2026-12-07 10-00-00 Teams.mp3`, with the transcript in a `.txt` file of the same name.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| No question when a meeting starts | **Offer to record when a meeting starts** is off in **Settings → General**, or the call runs in an app Record Meet does not know. Start the recording from the menu. |
+| The recording has only your voice | System audio recording is not allowed. Allow Record Meet in **System Settings → Privacy & Security → Screen & System Audio Recording**. |
+| The recording has only the participants | The microphone is not allowed or was turned off for this recording. Check **System Settings → Privacy & Security → Microphone**. |
+| A browser meeting is called "Call in …" | Record Meet could not read the tab addresses. Allow it to control the browser in **System Settings → Privacy & Security → Automation**. |
+| macOS asks for the permissions after every build | The app is signed ad hoc. See [Development](#development). |
+| "Currently unavailable" under the engine | Apple's engine needs macOS 26, Whisper needs its model downloaded, and a cloud engine needs an API key. |
+| A cloud service rejects the key | The key is wrong or revoked, or the account has no credit. **Settings → Cloud Services** shows what the service answered. |
+| A shortcut does nothing | Another app has taken it. Set a different one in **Settings → General**. |
+
+To see what Record Meet is doing, read `~/Library/Logs/RecordMeet.log`. It contains no audio, no transcript text and no keys.
+
+See also [CHANGELOG.md](CHANGELOG.md).
