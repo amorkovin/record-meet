@@ -19,7 +19,7 @@ settings:
     ARCHS: arm64
     SWIFT_VERSION: "5.0"
     MACOSX_DEPLOYMENT_TARGET: "14.4"
-    MARKETING_VERSION: 0.1.0
+    MARKETING_VERSION: 0.2.0
     CURRENT_PROJECT_VERSION: 1
     # Signing: ad-hoc by default; scripts/build.sh passes the stable self-signed identity when it
     # exists, so macOS keeps the microphone / system-audio permissions across rebuilds.

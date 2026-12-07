@@ -39,7 +39,7 @@ The meeting language can be English, Russian or detected automatically (Apple's 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-transcription-dark.png">
-    <img src="docs/screenshots/settings-transcription-light.png" alt="Settings → Transcription: the Transcribe after recording switch, the engine and meeting language, the Whisper model marked Downloaded, and a button to transcribe an existing audio file" width="560">
+    <img src="docs/screenshots/settings-transcription-light.png" alt="Settings → Transcription: the Transcribe after recording switch, the engine and meeting language, the Whisper model marked Downloaded, a button to transcribe an existing audio file, and the Cloud Services section with an API key and a model for OpenAI and for Google Gemini" width="560">
   </picture>
 </p>
 
@@ -125,7 +125,9 @@ A meeting in a browser is recognized in Google Chrome, Safari, Microsoft Edge, A
 
 ### Transcription
 
-With **Transcribe after recording** turned on, the transcript is written as soon as the MP3 is saved. To transcribe a recording you already have, use **Choose Audio File…** in **Settings → Transcription**.
+With **Transcribe after recording** turned on, the transcript is written as soon as the MP3 is saved. To transcribe a recording you already have, choose **Transcribe Audio File…** in the menu and pick one or several audio files.
+
+Recordings are transcribed one at a time. The menu lists the one in progress and those waiting; each row's submenu has **Pause** (it holds the whole queue) and **Cancel**. A cancelled recording leaves the list and gets no transcript; its MP3 stays.
 
 Recordings are transcribed one at a time, in the order they were made; the menu shows how many are waiting. **Pause Transcription** in the menu stops the work until you choose **Resume Transcription**.
 
@@ -135,29 +137,18 @@ For the cloud engines, Record Meet cuts out the silence and sends only the speec
 
 ### Settings
 
-One window with four tabs. Changes are saved as you make them.
+One window with three tabs. Changes are saved as you make them.
 
 - **General** — the recordings folder, the question when a meeting starts, and the keyboard shortcuts.
 - **Recording** — what to record and whether to keep separate tracks.
-- **Transcription** — the engine, the meeting language and the Whisper model.
-- **Cloud Services** — the API key and model for OpenAI and Google Gemini. A key is checked with the service when you save it.
+- **Transcription** — the engine, the meeting language and the Whisper model. Its **Cloud Services** section holds the API key and model for OpenAI and Google Gemini; a key is checked with the service when you save it.
 
-<table>
-  <tr>
-    <td>
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-general-dark.png">
-        <img src="docs/screenshots/settings-general-light.png" alt="Settings → General: the recordings folder, the Offer to record when a meeting starts switch, and three keyboard shortcuts">
-      </picture>
-    </td>
-    <td>
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-cloud-dark.png">
-        <img src="docs/screenshots/settings-cloud-light.png" alt="Settings → Cloud Services: an API key field and a model field for OpenAI and for Google Gemini">
-      </picture>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-general-dark.png">
+    <img src="docs/screenshots/settings-general-light.png" alt="Settings → General: the recordings folder, the Offer to record when a meeting starts switch, and three keyboard shortcuts" width="560">
+  </picture>
+</p>
 
 Record Meet follows the system appearance, light or dark.
 
@@ -235,7 +226,7 @@ A recording is named after the time and the meeting app, for example `2026-12-07
 | A browser meeting is called "Call in …" | Record Meet could not read the tab addresses. Allow it to control the browser in **System Settings → Privacy & Security → Automation**. |
 | macOS asks for the permissions after every build from source | The app is signed ad hoc. See [Development](#development). |
 | "Currently unavailable" under the engine | Apple's engine needs macOS 26, Whisper needs its model downloaded, and a cloud engine needs an API key. |
-| A cloud service rejects the key | The key is wrong or revoked, or the account has no credit. **Settings → Cloud Services** shows what the service answered. |
+| A cloud service rejects the key | The key is wrong or revoked, or the account has no credit. **Settings → Transcription → Cloud Services** shows what the service answered. |
 | A shortcut does nothing | Another app has taken it. Set a different one in **Settings → General**. |
 
 To see what Record Meet is doing, read `~/Library/Logs/RecordMeet.log`. It contains no audio, no transcript text and no keys.

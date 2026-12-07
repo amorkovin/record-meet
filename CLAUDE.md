@@ -22,13 +22,13 @@ Record Meet is a personal macOS menu-bar app that records meetings and transcrib
 
 ```bash
 scripts/build.sh [Debug|Release]   # xcodegen + xcodebuild into build/DerivedData, codesign --verify; prints the .app path
-scripts/package.sh                 # Release build + build/dist/RecordMeet-<version>.zip and .dmg (version = MARKETING_VERSION in project.yml)
+scripts/package.sh                 # Release build + build/dist/RecordMeet-<version>.zip and .dmg (version = MARKETING_VERSION in project.yml); the dmg window is laid out by dmgbuild (scripts/dmg/, installed into build/tools on first use)
 scripts/screenshots.sh [folder]    # redraws the README pictures (default: docs/screenshots); shows no window
 scripts/build-lame.sh              # rebuilds Vendor/lame from the LAME sources (rarely needed)
 swift scripts/make-icon.swift      # redraws the app icon
 ```
 
-There are no unit tests. The app has development commands instead, each of which does its job and quits (see `runDevelopmentCommand` in `AppDelegate.swift`): `--test-record <seconds>`, `--transcribe <file>`, `--chunks <file>`, `--tabs <bundle id>`, `--readme-screenshots <folder>`, `--verify-key`, `--download-whisper`. Run them on the built binary: `build/DerivedData/Build/Products/Debug/RecordMeet.app/Contents/MacOS/RecordMeet --chunks file.mp3`. `-key value` arguments override a saved setting for that run.
+There are no unit tests. The app has development commands instead, each of which does its job and quits (see `runDevelopmentCommand` in `AppDelegate.swift`): `--test-record <seconds>`, `--transcribe <file>` (with `--pause-test` or `--cancel-test`), `--chunks <file>`, `--tabs <bundle id>`, `--readme-screenshots <folder>`, `--verify-key`, `--download-whisper`. Run them on the built binary: `build/DerivedData/Build/Products/Debug/RecordMeet.app/Contents/MacOS/RecordMeet --chunks file.mp3`. `-key value` arguments override a saved setting for that run.
 
 ## Architecture
 
@@ -45,7 +45,7 @@ One app target `RecordMeet` (sources in `RecordMeet/`). New files in the folders
 
 - **The panels must never take the focus** from the meeting (non-activating `NSPanel`s). They are `canBecomeKey` only so their buttons accept clicks.
 - **Never lose a recording.** Quit during a recording stops, exports and then terminates. The raw tracks are deleted only after a successful export (and transcription, when it is on).
-- **Read the Keychain off the main thread and only when the Cloud Services tab is shown.** macOS may put up a password dialog at that moment; the window must stay alive behind it.
+- **Read the Keychain off the main thread and only when the Transcription tab (its Cloud Services section) is shown.** macOS may put up a password dialog at that moment; the window must stay alive behind it.
 - **Never log API keys, request headers or transcript text.**
 - **The cloud engines get speech only.** `AudioChunker` drops the silence and stamps each piece with its start time, because the cloud models do not all return time stamps.
 - **Meeting detection** watches which processes hold the microphone; for browsers it reads tab addresses through Apple events to tell a meeting from other microphone use. Firefox is not scriptable.

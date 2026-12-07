@@ -2,14 +2,21 @@
 
 Notable changes to Record Meet. Newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-07
 
 #### Added
 
-- **A transcription queue.** Recordings are transcribed one after another, so a recording that ends while the previous one is still being transcribed gets its transcript too. **Choose Audio File…** adds a file to the same queue.
-- **Pause Transcription** in the menu. The transcription stops after the piece it is working on and goes on from there on **Resume Transcription**. Apple's built-in engine cannot stop halfway: it starts the current track over.
+- **A transcription queue, shown in the menu.** Recordings are transcribed one after another, so a recording that ends while the previous one is still being transcribed gets its transcript too. The menu lists the recording in progress and those waiting, by name.
+- **Pause and Cancel for each recording in the queue**, in the row's submenu. **Pause** holds the whole queue: the transcription stops after the piece it is working on and goes on from there on **Resume**. Apple's built-in engine cannot stop halfway: it starts the current track over. **Cancel** takes the recording off the list for good: no transcript is written, the MP3 stays. **Cancel All** empties the queue.
+- **Transcribe Audio File…** in the menu. It adds one or several audio files of your choice to the same queue.
 - **The local Whisper model slows down during a meeting.** While a meeting is detected or a recording is running, it decodes one piece at a time at background priority and rests between pieces, so the meeting app keeps the Neural Engine and the GPU for the camera. It returns to full speed when the meeting ends.
 - **A drag handle on the recording window.** Dotted ridges at its left edge show where to take hold of it; the pointer turns into an open hand over them. The whole window still drags as before.
+
+#### Changed
+
+- **Cloud Services is now a section of the Transcription tab** in Settings, not a tab of its own.
+- **The install window of the disk image is laid out**: a soft background, the app on the left, the Applications folder on the right, an arrow between them and a hint line; the volume carries the app's icon.
+- **A cloud engine without a working API key cannot be chosen.** In the Engine menu it is greyed out and says why: "no API key" or "key rejected".
 
 #### Fixed
 
