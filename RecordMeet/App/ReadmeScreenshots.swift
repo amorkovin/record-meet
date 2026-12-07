@@ -7,7 +7,7 @@ enum ReadmeScreenshots {
     private static let schemes: [(name: String, scheme: ColorScheme, appearance: NSAppearance.Name)] = [
         ("light", .light, .aqua), ("dark", .dark, .darkAqua),
     ]
-    private static let tabs = ["general", "recording", "transcription", "cloud"]
+    private static let tabs = ["general", "recording", "transcription"]
 
     static func write(to folder: URL, settings: SettingsModel, completion: @escaping () -> Void) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

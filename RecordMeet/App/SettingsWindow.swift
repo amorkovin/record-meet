@@ -7,6 +7,10 @@ final class SettingsModel: ObservableObject {
     @Published var whisperStatus: String?
     @Published var whisperDownloaded = false
     @Published var isTranscribing = false
+    /// Why a cloud service cannot be chosen as the engine ("no API key", "key rejected"), by
+    /// provider; no entry when its key is saved and the service has not rejected it.
+    @Published var cloudProblems: [String: String] = Dictionary(
+        uniqueKeysWithValues: CloudProvider.allCases.filter { !$0.hasAPIKey }.map { ($0.rawValue, "no API key") })
 
     var downloadWhisper: () -> Void = {}
     var deleteWhisper: () -> Void = {}
@@ -33,7 +37,6 @@ final class SettingsWindowController {
         tabs.add("General", "gearshape", GeneralSettings())
         tabs.add("Recording", "waveform", RecordingSettings())
         tabs.add("Transcription", "text.bubble", TranscriptionSettings(model: model))
-        tabs.add("Cloud Services", "cloud", CloudSettings())
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.toolbarStyle = .preference
@@ -245,13 +248,20 @@ private struct TranscriptionSettings: View {
     @AppStorage("transcriptionEngine") private var engine = TranscriptionEngine.apple.rawValue
     @AppStorage("transcriptionLanguage") private var language = TranscriptionLanguage.auto.fixed.rawValue
     @AppStorage("skipTranscription") private var skipTranscription = false
+    @State private var clickMonitor: Any?
 
     var body: some View {
         Form {
             Section {
                 Toggle("Transcribe after recording", isOn: Binding(get: { !skipTranscription }, set: { skipTranscription = !$0 }))
                 Picker("Engine", selection: $engine) {
-                    ForEach(TranscriptionEngine.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                    ForEach(TranscriptionEngine.allCases, id: \.rawValue) { option in
+                        // A cloud service without a working key cannot be chosen; the item says why.
+                        let problem = option.cloudProvider.flatMap { model.cloudProblems[$0.rawValue] }
+                        Text(problem.map { "\(option.title) — \($0)" } ?? option.title)
+                            .tag(option.rawValue)
+                            .disabled(problem != nil && option.rawValue != engine)
+                    }
                 }
                 if let selected = TranscriptionEngine(rawValue: engine), !isUsable(selected) {
                     Text("Currently unavailable: \(selected.unavailableReason). Until that changes, another available engine is used.")
@@ -296,37 +306,11 @@ private struct TranscriptionSettings: View {
                     Button("Choose Audio File…", action: model.transcribeFile)
                 }
             }
-        }
-        .formStyle(.grouped)
-    }
 
-    private var languages: [TranscriptionLanguage] {
-        engine == TranscriptionEngine.apple.rawValue ? TranscriptionLanguage.allCases.filter { $0 != .auto } : TranscriptionLanguage.allCases
-    }
-
-    private func dropAutoLanguageForApple() {
-        if engine == TranscriptionEngine.apple.rawValue, language == TranscriptionLanguage.auto.rawValue {
-            language = TranscriptionLanguage.auto.fixed.rawValue
-        }
-    }
-
-    private func isUsable(_ engine: TranscriptionEngine) -> Bool {
-        // The model is read so the warning follows a download or a deletion.
-        engine == .whisper ? model.whisperDownloaded : Transcriber.isUsable(engine)
-    }
-}
-
-// MARK: - Cloud Services
-
-private struct CloudSettings: View {
-    @State private var clickMonitor: Any?
-
-    var body: some View {
-        Form {
-            ForEach(CloudProvider.allCases, id: \.rawValue) { provider in
-                CloudProviderSection(provider: provider)
-            }
-            Section {
+            Section("Cloud Services") {
+                ForEach(CloudProvider.allCases, id: \.rawValue) { provider in
+                    CloudProviderRows(provider: provider) { model.cloudProblems[provider.rawValue] = $0 }
+                }
                 Text("The recording is sent to the selected service's servers and billed to your key. Keys are stored in Keychain. Claude is not on this list: its API accepts text, images, and PDFs, but not audio.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -349,9 +333,28 @@ private struct CloudSettings: View {
             clickMonitor = nil
         }
     }
+
+    private var languages: [TranscriptionLanguage] {
+        engine == TranscriptionEngine.apple.rawValue ? TranscriptionLanguage.allCases.filter { $0 != .auto } : TranscriptionLanguage.allCases
+    }
+
+    private func dropAutoLanguageForApple() {
+        if engine == TranscriptionEngine.apple.rawValue, language == TranscriptionLanguage.auto.rawValue {
+            language = TranscriptionLanguage.auto.fixed.rawValue
+        }
+    }
+
+    private func isUsable(_ engine: TranscriptionEngine) -> Bool {
+        // The model is read so the warning follows a download or a deletion.
+        if let provider = engine.cloudProvider { return model.cloudProblems[provider.rawValue] == nil }
+        return engine == .whisper ? model.whisperDownloaded : Transcriber.isUsable(engine)
+    }
 }
 
-private struct CloudProviderSection: View {
+// MARK: - Cloud services, a section of the Transcription tab
+
+/// One service: its name, the API key and the model, as one row of the section.
+private struct CloudProviderRows: View {
     /// Development aid: draw the tab without reading the keychain.
     static var skipKeychain = false
 
@@ -368,6 +371,8 @@ private struct CloudProviderSection: View {
     }
 
     let provider: CloudProvider
+    /// Told why the service cannot be used as the engine, or nil when it can.
+    let onProblem: (String?) -> Void
     @State private var apiKey = ""
     /// The key as it is in the keychain; differs from `apiKey` while the field is being edited.
     @State private var savedKey = ""
@@ -378,16 +383,18 @@ private struct CloudProviderSection: View {
     @FocusState private var isFocused: Bool
     @AppStorage private var model: String
 
-    init(provider: CloudProvider) {
+    init(provider: CloudProvider, onProblem: @escaping (String?) -> Void) {
         self.provider = provider
+        self.onProblem = onProblem
         _model = AppStorage(wrappedValue: provider.defaultModel, provider.modelDefaultsKey)
     }
 
     var body: some View {
-        Section(provider.title) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("API Key")
+        VStack(alignment: .leading, spacing: 10) {
+            Text(provider.title).font(.headline)
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
+                    Text("API Key").frame(width: 60, alignment: .leading)
                     Group {
                         if isRevealed {
                             TextField("API Key", text: $apiKey, prompt: Text("Paste the key"))
@@ -410,11 +417,11 @@ private struct CloudProviderSection: View {
                     .buttonStyle(.borderless)
                     .help(isRevealed ? "Hide key" : "Show key")
                 }
-                statusLine
+                statusLine.padding(.leading, 68)
             }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Model")
-                HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Text("Model").frame(width: 60, alignment: .leading)
+                Group {
                     // Free text on purpose: any model name works, the menu only saves typing.
                     TextField("Model", text: $model, prompt: Text(provider.defaultModel))
                         .labelsHidden()
@@ -435,7 +442,7 @@ private struct CloudProviderSection: View {
                 commit()
             }
         }
-        // The keychain is read when this tab is first shown, not when the window opens:
+        // The keychain is read when the Transcription tab is first shown, not when the window opens:
         // macOS may ask for a password at that moment.
         .onAppear {
             guard !loaded else { return }
@@ -466,6 +473,15 @@ private struct CloudProviderSection: View {
             }
         }
         .onDisappear(perform: commit)
+        .onChange(of: problem, perform: onProblem)
+    }
+
+    private var problem: String? {
+        switch status {
+        case .none, .removed: return "no API key"
+        case .invalid: return "key rejected"
+        default: return nil
+        }
     }
 
     @ViewBuilder
@@ -550,5 +566,5 @@ private struct CloudProviderSection: View {
 
 /// Development aid for the settings preview.
 enum SettingsPreview {
-    static func skipKeychain() { CloudProviderSection.skipKeychain = true }
+    static func skipKeychain() { CloudProviderRows.skipKeychain = true }
 }
