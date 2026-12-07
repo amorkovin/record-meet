@@ -10,7 +10,8 @@
 </p>
 
 <p align="center">
-  <b>Apple Silicon</b> &nbsp;·&nbsp; macOS 14.4 or later &nbsp;·&nbsp; <a href="#install">build from source</a>
+  <a href="https://github.com/amorkovin/record-meet/releases/latest"><b>⬇ Download Record Meet for macOS</b></a>
+  &nbsp;·&nbsp; Apple Silicon &nbsp;·&nbsp; macOS 14.4 or later
 </p>
 
 - **Notices the meeting for you.** A call in Microsoft Teams, Zoom or Google Meet (in the browser too) brings up a small question: record it? When the meeting ends, it asks whether to stop.
@@ -54,20 +55,19 @@ A transcript is a plain text file next to the recording:
 
 ## Install
 
-There is no ready-made download yet, so build the app from source. You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
-
-1. Clone the repository and build:
+1. Download the `.dmg` from the [latest release](https://github.com/amorkovin/record-meet/releases/latest): `RecordMeet-<version>.dmg`, for Apple Silicon (M1 and later). A `.zip` of the same app is there too.
+2. Open it and drag **RecordMeet** to **Applications**. With the zip, unzip it and move `RecordMeet.app` to `/Applications`.
+3. Record Meet is signed with a self-signed certificate and is not notarized by Apple, so macOS blocks the first launch. Run this once in Terminal, then open Record Meet as usual:
 
    ```bash
-   scripts/build.sh Release
+   xattr -cr /Applications/RecordMeet.app
    ```
 
-   The last line of the output is the path of `RecordMeet.app`.
-2. Move `RecordMeet.app` to **Applications** and open it. A record circle appears in the menu bar.
-3. Start a recording from the menu, or press `⌃⌥⌘R`. macOS asks for the microphone and for audio from other apps (see [macOS permissions](#macos-permissions)).
-4. Stop the recording the same way. The MP3 and the transcript appear in `~/Music/Record Meet`.
+   Or try to open it, click **Done**, and then click **Open Anyway** in **System Settings → Privacy & Security**.
+4. A record circle appears in the menu bar. Start a recording from its menu, or press `⌃⌥⌘R`. macOS asks for the microphone and for audio from other apps (see [macOS permissions](#macos-permissions)).
+5. Stop the recording the same way. The MP3 and the transcript appear in `~/Music/Record Meet`.
 
-To make a `.dmg` and a `.zip` of the app, see [Development](#development).
+To build the app yourself, see [Development](#development).
 
 ## Features
 
@@ -229,7 +229,7 @@ A recording is named after the time and the meeting app, for example `2026-12-07
 | The recording has only your voice | System audio recording is not allowed. Allow Record Meet in **System Settings → Privacy & Security → Screen & System Audio Recording**. |
 | The recording has only the participants | The microphone is not allowed or was turned off for this recording. Check **System Settings → Privacy & Security → Microphone**. |
 | A browser meeting is called "Call in …" | Record Meet could not read the tab addresses. Allow it to control the browser in **System Settings → Privacy & Security → Automation**. |
-| macOS asks for the permissions after every build | The app is signed ad hoc. See [Development](#development). |
+| macOS asks for the permissions after every build from source | The app is signed ad hoc. See [Development](#development). |
 | "Currently unavailable" under the engine | Apple's engine needs macOS 26, Whisper needs its model downloaded, and a cloud engine needs an API key. |
 | A cloud service rejects the key | The key is wrong or revoked, or the account has no credit. **Settings → Cloud Services** shows what the service answered. |
 | A shortcut does nothing | Another app has taken it. Set a different one in **Settings → General**. |

@@ -2,7 +2,7 @@
 
 Notable changes to Record Meet. Newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.1.0] - not released yet
+## [0.1.0] - 2026-12-07: the first release
 
 A macOS menu bar app that records meetings and transcribes them to text (Swift, AppKit + SwiftUI, macOS 14.4+, Apple Silicon).
 
