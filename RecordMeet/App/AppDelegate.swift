@@ -150,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     ///   --transcribe <audio file> [<file>…]    write <file>.txt next to each, one after another
     ///   --transcribe <file> --gentle           the same at the pace used during a meeting
     ///   --transcribe <file> --pause-test       pauses the transcription from second 3 to 8
+    ///   --transcribe <file>… --cancel-test     cancels the last file after 0.2 s, the current one after 0.5 s
     ///   --download-whisper                     download and prepare the Whisper model
     ///   --chunks <audio file>                  log how the file is cut for the cloud engines
     ///   --test-record <seconds> --pause-test   pauses seconds 3 to 6 of the test recording
@@ -175,6 +176,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let url = URL(fileURLWithPath: path)
                 transcribe(tracks: [(url, nil)], to: url.deletingPathExtension().appendingPathExtension("txt"),
                            engine: engine, language: language) { _ in }
+            }
+            // --cancel-test: drops the last file from the queue after 0.2 s and the current one after 0.5 s.
+            if arguments.contains("--cancel-test") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                    guard let self, let last = self.transcriptions.waiting.last else { return }
+                    self.transcriptions.cancel(last.id)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                    guard let self, let job = self.transcriptions.current else { return }
+                    self.transcriptions.cancel(job.id)
+                }
             }
             if arguments.contains("--pause-test") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.toggleTranscriptionPause() }
@@ -214,14 +226,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             quitWhenIdle = true
             SettingsPreview.skipKeychain()
             SettingsWindowController.shared.show(settings)
-            for index in 0..<4 {
+            for index in 0..<3 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + Double(index) * 1.2) {
                     SettingsWindowController.shared.select(tab: index)
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.4 + Double(index) * 1.2) {
                     guard let window = SettingsWindowController.shared.window else { return }
                     Preview.capture(window, to: URL(fileURLWithPath: folder).appendingPathComponent("settings-\(index).png"))
-                    if index == 3 { self.quitIfRequested() }
+                    if index == 2 { self.quitIfRequested() }
                 }
             }
         } else if let folder = value("--readme-screenshots") {
@@ -281,25 +293,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             menu.addItem(item("Start Recording", #selector(toggleRecording), shortcut: .record))
         }
-        if isTranscribing {
-            let waiting = transcriptions.waitingCount
-            if transcriptions.isPaused {
-                menu.addItem(disabled("Transcription paused"))
-            } else if transcriptions.isSlowedDown {
-                menu.addItem(disabled("Transcribing slowly during the meeting…"))
-            } else {
-                menu.addItem(disabled("Transcribing…"))
-            }
-            if waiting > 0 {
-                menu.addItem(disabled(waiting == 1 ? "1 more recording waiting" : "\(waiting) more recordings waiting"))
-            }
-            menu.addItem(item(transcriptions.isPaused ? "Resume Transcription" : "Pause Transcription",
-                              #selector(toggleTranscriptionPause)))
-        }
         if let whisperDownloadStatus {
             menu.addItem(disabled("Whisper model: \(whisperDownloadStatus)"))
         }
 
+        addTranscriptionItems(to: menu)
         menu.addItem(.separator())
         menu.addItem(item("Open Recordings Folder", #selector(openFolder)))
         let preferences = item("Settings…", #selector(openSettings))
@@ -308,6 +306,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(preferences)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    /// The transcription queue, one row per recording, and the way to add any audio file to it.
+    /// A row's submenu pauses or cancels it.
+    private func addTranscriptionItems(to menu: NSMenu) {
+        menu.addItem(.separator())
+        if isTranscribing {
+            menu.addItem(.sectionHeader(title: transcriptions.isPaused ? "Transcription (paused)" : "Transcription"))
+            if let job = transcriptions.current {
+                let state = transcriptions.isPaused ? "paused"
+                    : transcriptions.isSlowedDown ? "transcribing slowly during the meeting" : "transcribing"
+                menu.addItem(queueRow(job, state: state, isCurrent: true))
+            }
+            for job in transcriptions.waiting {
+                menu.addItem(queueRow(job, state: "waiting", isCurrent: false))
+            }
+            if transcriptions.waiting.count + (transcriptions.current == nil ? 0 : 1) > 1 {
+                menu.addItem(item("Cancel All", #selector(cancelAllTranscriptions)))
+            }
+        }
+        menu.addItem(item("Transcribe Audio File…", #selector(transcribeFile)))
+    }
+
+    private func queueRow(_ job: TranscriptionQueue.Job, state: String, isCurrent: Bool) -> NSMenuItem {
+        let row = NSMenuItem(title: "\(job.title) — \(state)", action: nil, keyEquivalent: "")
+        row.image = NSImage(systemSymbolName: !isCurrent ? "clock" : transcriptions.isPaused ? "pause.circle" : "waveform",
+                            accessibilityDescription: state)
+        let actions = NSMenu()
+        // The pause holds the whole queue: the engines do not run side by side.
+        actions.addItem(item(transcriptions.isPaused ? "Resume" : "Pause", #selector(toggleTranscriptionPause)))
+        let cancel = item("Cancel", #selector(cancelTranscription(_:)))
+        cancel.representedObject = job.id
+        actions.addItem(cancel)
+        row.submenu = actions
+        return row
     }
 
     private func item(_ title: String, _ action: Selector, shortcut: ShortcutAction? = nil) -> NSMenuItem {
@@ -354,6 +387,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         transcriptions.setPaused(!transcriptions.isPaused)
     }
 
+    @objc private func cancelTranscription(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        transcriptions.cancel(id)
+    }
+
+    @objc private func cancelAllTranscriptions() {
+        // Waiting ones first, so that none of them starts when the current one goes.
+        for job in transcriptions.waiting.reversed() { transcriptions.cancel(job.id) }
+        if let job = transcriptions.current { transcriptions.cancel(job.id) }
+    }
+
     @objc private func openLastTranscript() {
         guard let lastTranscript else { return }
         NSWorkspace.shared.open(lastTranscript)
@@ -373,10 +417,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audio, .movie]
         panel.directoryURL = RecordingSession.folder
-        panel.message = "Choose a recording to transcribe"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        transcribe(tracks: [(url, nil)], to: url.deletingPathExtension().appendingPathExtension("txt")) { [weak self] succeeded in
-            if succeeded { self?.openLastTranscript() }
+        panel.allowsMultipleSelection = true
+        panel.message = "Choose recordings to transcribe"
+        guard panel.runModal() == .OK else { return }
+        guard activeEngine != nil else {
+            showError("No transcription engine is available", TranscriptionError.engineUnavailable(
+                "Download the Whisper model or add an API key in Settings → Transcription."))
+            return
+        }
+        for url in panel.urls {
+            transcribe(tracks: [(url, nil)], to: url.deletingPathExtension().appendingPathExtension("txt")) { [weak self] outcome in
+                if case .saved = outcome { self?.openLastTranscript() }
+            }
         }
     }
 
@@ -477,9 +529,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Log.write("Recording saved: \(url.path)")
                 // Quit was requested mid-recording: leave at once, the tracks stay for later.
                 if self.transcribeAfterRecording, self.activeEngine != nil, !(self.quitWhenIdle && self.testDuration == nil) {
-                    self.transcribe(tracks: session.tracks, to: session.transcriptURL) { succeeded in
+                    self.transcribe(tracks: session.tracks, to: session.transcriptURL) { outcome in
                         // Keep the raw tracks if the transcription failed: it can be redone from them.
-                        if succeeded, !keepTracks { session.removeTracks() }
+                        // A cancelled one is forgotten: the MP3 is saved, the tracks have no more use.
+                        if case .failed = outcome { return }
+                        if !keepTracks { session.removeTracks() }
                     }
                 } else if !keepTracks, !self.transcribeAfterRecording {
                     session.removeTracks()
@@ -496,25 +550,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Transcription
 
-    /// Adds a recording to the transcription queue; `completion` gets whether a transcript was written.
+    /// Adds a recording to the transcription queue; `completion` gets how it ended.
     private func transcribe(
         tracks: [(url: URL, speaker: String?)], to output: URL,
         engine: TranscriptionEngine? = nil, language: TranscriptionLanguage? = nil,
-        completion: @escaping (Bool) -> Void
+        completion: @escaping (TranscriptionQueue.Outcome) -> Void
     ) {
         guard let engine = engine ?? activeEngine else {
-            completion(false)
+            completion(.failed(TranscriptionError.engineUnavailable("No transcription engine is available")))
             quitIfRequested()
             return
         }
         transcriptions.add(.init(tracks: tracks, output: output, engine: engine, language: language ?? self.language) { [weak self] result in
             guard let self else { return }
+            if case .saved(let url) = result { self.lastTranscript = url }
+            completion(result)
             switch result {
-            case .success(let url):
-                self.lastTranscript = url
-                completion(true)
-            case .failure(let error):
-                completion(false)
+            case .saved, .cancelled:
+                break
+            case .failed(let error):
                 if !self.quitWhenIdle { self.showError("Couldn't transcribe \(output.deletingPathExtension().lastPathComponent)", error) }
             }
             self.refreshStatusItem()

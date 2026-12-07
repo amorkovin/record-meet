@@ -51,24 +51,40 @@ final class TranscriptionControl: @unchecked Sendable {
 /// Recordings waiting to be transcribed, one at a time, in the order they were added.
 /// Used from the main thread.
 final class TranscriptionQueue {
+    enum Outcome {
+        case saved(URL)
+        case failed(Error)
+        /// The user took it off the queue: no transcript, and nothing to report.
+        case cancelled
+    }
+
     struct Job {
+        let id = UUID()
         var tracks: [(url: URL, speaker: String?)]
         var output: URL
         var engine: TranscriptionEngine
         var language: TranscriptionLanguage
-        /// Called on the main thread with the transcript's file, or the reason there is none.
-        var completion: (Result<URL, Error>) -> Void
+        /// Called on the main thread when the job is over.
+        var completion: (Outcome) -> Void
+
+        /// The recording's name, as the menu shows it.
+        var title: String { output.deletingPathExtension().lastPathComponent }
     }
 
     let control = TranscriptionControl()
     /// Called on the main thread whenever something the menu shows has changed.
     var onChange: () -> Void = {}
 
-    private var waiting: [Job] = []
-    private(set) var current: Job?
+    private(set) var waiting: [Job] = []
+    private var running: (job: Job, task: Task<Void, Never>)?
+    /// A cancelled job is forgotten at once, but its engine may need a moment to stop; the next
+    /// job waits for that, because the engines do not run side by side.
+    private var isStopping = false
+
+    /// The job being transcribed, unless it has been cancelled.
+    var current: Job? { isStopping ? nil : running?.job }
 
     var isBusy: Bool { current != nil || !waiting.isEmpty }
-    var waitingCount: Int { waiting.count }
     var isPaused: Bool { control.isPaused }
 
     /// Whether the job that is running slows down for a meeting; only the local Whisper model can.
@@ -76,7 +92,7 @@ final class TranscriptionQueue {
 
     func add(_ job: Job) {
         waiting.append(job)
-        if current != nil {
+        if running != nil {
             Log.write("Transcription queued: \(job.output.lastPathComponent) (\(waiting.count) waiting)")
         }
         startNext()
@@ -90,6 +106,22 @@ final class TranscriptionQueue {
         startNext()
     }
 
+    /// Takes a job off the queue, whether it is waiting or being transcribed.
+    func cancel(_ id: UUID) {
+        if let index = waiting.firstIndex(where: { $0.id == id }) {
+            let job = waiting.remove(at: index)
+            Log.write("Transcription cancelled: \(job.output.lastPathComponent)")
+            startNext()
+            job.completion(.cancelled)
+        } else if let running, running.job.id == id, !isStopping {
+            Log.write("Transcription cancelled: \(running.job.output.lastPathComponent)")
+            isStopping = true
+            running.task.cancel()
+            startNext()
+            running.job.completion(.cancelled)
+        }
+    }
+
     func setGentle(_ gentle: Bool) {
         guard gentle != control.isGentle else { return }
         control.isGentle = gentle
@@ -100,37 +132,43 @@ final class TranscriptionQueue {
     private func startNext() {
         // Nothing left to pause: the next recording starts right away.
         if !isBusy { control.isPaused = false }
-        guard current == nil, !control.isPaused, !waiting.isEmpty else {
+        guard running == nil, !control.isPaused, !waiting.isEmpty else {
             onChange()
             return
         }
         let job = waiting.removeFirst()
-        current = job
-        onChange()
         let started = Date()
         Log.write("Transcription started: \(job.output.lastPathComponent) (engine: \(job.engine.rawValue), "
             + "language: \(job.language.rawValue)\(control.isGentle ? ", slowed down for the meeting" : ""))")
         let control = self.control
         // Background work: below what the user is doing, whatever the engine.
-        Task(priority: .utility) {
-            let result: Result<URL, Error>
+        let task = Task(priority: .utility) {
+            var outcome: Outcome
             do {
                 let segments = try await Transcriber.run(
                     tracks: job.tracks, engine: job.engine, language: job.language, control: control)
+                // Cancelled at the very end: the user no longer wants the file.
+                try Task.checkCancellation()
                 try Transcript.render(segments).write(to: job.output, atomically: true, encoding: .utf8)
                 Log.write(String(format: "Transcript saved in %.1f s (%d segments): %@",
                                  Date().timeIntervalSince(started), segments.count, job.output.path))
-                result = .success(job.output)
+                outcome = .saved(job.output)
             } catch {
-                Log.write("Transcription failed: \(error)")
-                result = .failure(error)
+                if !Task.isCancelled { Log.write("Transcription failed: \(error)") }
+                outcome = .failed(error)
             }
+            let result = outcome
             await MainActor.run {
-                self.current = nil
+                let wasCancelled = self.isStopping
+                self.running = nil
+                self.isStopping = false
                 // The next one first: the completion may put up an alert.
                 self.startNext()
-                job.completion(result)
+                // A cancelled job has reported already.
+                if !wasCancelled { job.completion(result) }
             }
         }
+        running = (job, task)
+        onChange()
     }
 }
