@@ -9,6 +9,7 @@ Notable changes to Record Meet. Newest first. The format follows [Keep a Changel
 - **A transcription queue.** Recordings are transcribed one after another, so a recording that ends while the previous one is still being transcribed gets its transcript too. **Choose Audio File…** adds a file to the same queue.
 - **Pause Transcription** in the menu. The transcription stops after the piece it is working on and goes on from there on **Resume Transcription**. Apple's built-in engine cannot stop halfway: it starts the current track over.
 - **The local Whisper model slows down during a meeting.** While a meeting is detected or a recording is running, it decodes one piece at a time at background priority and rests between pieces, so the meeting app keeps the Neural Engine and the GPU for the camera. It returns to full speed when the meeting ends.
+- **A drag handle on the recording window.** Dotted ridges at its left edge show where to take hold of it; the pointer turns into an open hand over them. The whole window still drags as before.
 
 #### Fixed
 

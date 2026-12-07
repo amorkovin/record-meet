@@ -111,12 +111,42 @@ private struct PanelButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { Content(configuration: configuration) }
 }
 
+/// The ridged handle at the left edge that says "drag me". The whole panel drags; the grip
+/// only shows where to take hold of it, with an open hand under the pointer.
+private struct DragGrip: View {
+    @State private var hovered = false
+
+    var body: some View {
+        Grid(horizontalSpacing: 3, verticalSpacing: 3) {
+            ForEach(0..<3, id: \.self) { _ in
+                GridRow {
+                    ForEach(0..<2, id: \.self) { _ in
+                        Circle().frame(width: 3, height: 3)
+                    }
+                }
+            }
+        }
+        .foregroundStyle(.tertiary)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onHover { inside in
+            guard inside != hovered else { return }
+            hovered = inside
+            if inside { NSCursor.openHand.push() } else { NSCursor.pop() }
+        }
+        .onDisappear { if hovered { NSCursor.pop(); hovered = false } }
+        .help("Drag to move")
+    }
+}
+
 struct RecordingPanelView: View {
     @ObservedObject var controls: RecordingControls
     @State private var pulse = false
 
     var body: some View {
         HStack(spacing: 10) {
+            DragGrip()
+
             Group {
                 if controls.isPaused {
                     Image(systemName: "pause.fill").foregroundStyle(.orange)
@@ -151,7 +181,8 @@ struct RecordingPanelView: View {
 
             button("stop.fill", help: "Stop recording" + hint(.record), action: controls.onStop)
         }
-        .padding(.horizontal, 14)
+        .padding(.leading, 10)
+        .padding(.trailing, 14)
         .padding(.vertical, 9)
         .background(.regularMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(.separator))
