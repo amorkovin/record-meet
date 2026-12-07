@@ -89,10 +89,14 @@ enum Transcriber {
     /// Transcribes each track on its own and merges the results on the shared timeline, so the
     /// speaker label comes from the track ("Me" / "Participants") and needs no diarization.
     static func run(
-        tracks: [(url: URL, speaker: String?)], engine: TranscriptionEngine, language: TranscriptionLanguage
+        tracks: [(url: URL, speaker: String?)], engine: TranscriptionEngine, language: TranscriptionLanguage,
+        control: TranscriptionControl
     ) async throws -> [TranscriptSegment] {
         var all: [TranscriptSegment] = []
+        // Also when the transcription fails or is cancelled: the model takes 1–2 GB.
+        defer { WhisperModel.shared.unload() }
         for track in tracks {
+            try await control.waitWhilePaused()
             guard let file = try? AVAudioFile(forReading: track.url), file.length > 0 else { continue }
             var segments: [TranscriptSegment]
             switch engine {
@@ -100,16 +104,20 @@ enum Transcriber {
                 guard #available(macOS 26.0, *) else {
                     throw TranscriptionError.engineUnavailable("Apple's built-in speech recognition requires macOS 26 or later")
                 }
-                segments = try await AppleTranscriber.transcribe(track.url, language: language.fixed)
+                // The system engine cannot wait halfway through a track: a pause starts the track over.
+                let fixed = language.fixed
+                segments = try await control.restartingOnPause {
+                    try await AppleTranscriber.transcribe(track.url, language: fixed)
+                }
             case .whisper:
-                segments = try await WhisperModel.shared.transcribe(track.url, language: language)
+                segments = try await WhisperModel.shared.transcribe(track.url, language: language, control: control)
             case .openai, .google:
-                segments = try await CloudTranscriber.transcribe(track.url, provider: engine.cloudProvider!, language: language)
+                segments = try await CloudTranscriber.transcribe(
+                    track.url, provider: engine.cloudProvider!, language: language, control: control)
             }
             for index in segments.indices { segments[index].speaker = track.speaker }
             all += segments
         }
-        WhisperModel.shared.unload()
         return all.sorted { $0.start < $1.start }
     }
 }

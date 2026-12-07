@@ -90,7 +90,8 @@ enum CloudTranscriber {
         return URLSession(configuration: configuration)
     }()
 
-    static func transcribe(_ url: URL, provider: CloudProvider, language: TranscriptionLanguage) async throws -> [TranscriptSegment] {
+    static func transcribe(_ url: URL, provider: CloudProvider, language: TranscriptionLanguage, control: TranscriptionControl
+    ) async throws -> [TranscriptSegment] {
         guard let apiKey = provider.apiKey else {
             throw TranscriptionError.engineUnavailable("Couldn't read the API key for \(provider.title) from Keychain")
         }
@@ -104,6 +105,8 @@ enum CloudTranscriber {
             var next = 0
             var running = 0
             while next < chunks.count || running > 0 {
+                // A pause lets the requests on their way finish and sends no new ones.
+                if next < chunks.count { try await control.waitWhilePaused() }
                 while running < 4, next < chunks.count {
                     let index = next
                     let audio = AudioChunker.wav(chunks[index].samples)

@@ -292,7 +292,8 @@ private struct TranscriptionSettings: View {
                 HStack {
                     Text(model.isTranscribing ? "Transcribing…" : "Transcribe an existing recording")
                     Spacer()
-                    Button("Choose Audio File…", action: model.transcribeFile).disabled(model.isTranscribing)
+                    // Another file joins the queue behind the one being transcribed.
+                    Button("Choose Audio File…", action: model.transcribeFile)
                 }
             }
         }

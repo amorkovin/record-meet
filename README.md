@@ -127,6 +127,10 @@ A meeting in a browser is recognized in Google Chrome, Safari, Microsoft Edge, A
 
 With **Transcribe after recording** turned on, the transcript is written as soon as the MP3 is saved. To transcribe a recording you already have, use **Choose Audio File…** in **Settings → Transcription**.
 
+Recordings are transcribed one at a time, in the order they were made; the menu shows how many are waiting. **Pause Transcription** in the menu stops the work until you choose **Resume Transcription**.
+
+Transcribing with the local Whisper model keeps the Mac busy, which can make your camera stutter in a call. So while a meeting is on, Whisper works slowly, and returns to full speed when the meeting ends.
+
 For the cloud engines, Record Meet cuts out the silence and sends only the speech, in short pieces. That keeps the time stamps exact and means you do not pay for silence.
 
 ### Settings

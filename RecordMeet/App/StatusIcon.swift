@@ -5,11 +5,13 @@ import AppKit
 enum StatusIcon {
     enum Badge {
         case transcribing
+        case transcriptionPaused
         case saving
 
         var symbol: String {
             switch self {
             case .transcribing: return "text.bubble.fill"
+            case .transcriptionPaused: return "pause.fill"
             case .saving: return "arrow.down.circle.fill"
             }
         }

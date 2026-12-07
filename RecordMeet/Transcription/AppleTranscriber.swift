@@ -75,11 +75,18 @@ enum AppleTranscriber {
         }
         let analyzer = SpeechAnalyzer(modules: [module])
         async let segments = collect()
-        if let end = try await analyzer.analyzeSequence(from: file) {
-            try await analyzer.finalizeAndFinish(through: end)
-        } else {
-            await analyzer.cancelAndFinishNow()
+        try await withTaskCancellationHandler {
+            if let end = try await analyzer.analyzeSequence(from: file) {
+                try await analyzer.finalizeAndFinish(through: end)
+            } else {
+                await analyzer.cancelAndFinishNow()
+            }
+        } onCancel: {
+            Task { await analyzer.cancelAndFinishNow() }
         }
-        return try await segments
+        let result = try await segments
+        // A cancelled analysis ends early without an error: its text is not the whole track.
+        try Task.checkCancellation()
+        return result
     }
 }

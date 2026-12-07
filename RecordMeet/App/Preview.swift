@@ -9,6 +9,7 @@ enum Preview {
         let icons: [(String, String, NSColor?, StatusIcon.Badge?)] = [
             ("idle", "record.circle", nil, nil),
             ("transcribing", "record.circle", nil, .transcribing),
+            ("transcription-paused", "record.circle", nil, .transcriptionPaused),
             ("saving", "record.circle", nil, .saving),
             ("recording", "record.circle.fill", .systemRed, nil),
             ("recording-transcribing", "record.circle.fill", .systemRed, .transcribing),

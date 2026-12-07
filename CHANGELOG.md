@@ -2,6 +2,18 @@
 
 Notable changes to Record Meet. Newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+#### Added
+
+- **A transcription queue.** Recordings are transcribed one after another, so a recording that ends while the previous one is still being transcribed gets its transcript too. **Choose Audio File…** adds a file to the same queue.
+- **Pause Transcription** in the menu. The transcription stops after the piece it is working on and goes on from there on **Resume Transcription**. Apple's built-in engine cannot stop halfway: it starts the current track over.
+- **The local Whisper model slows down during a meeting.** While a meeting is detected or a recording is running, it decodes one piece at a time at background priority and rests between pieces, so the meeting app keeps the Neural Engine and the GPU for the camera. It returns to full speed when the meeting ends.
+
+#### Fixed
+
+- A recording that stopped while another one was being transcribed was left without a transcript.
+
 ## [0.1.0] - 2026-12-07: the first release
 
 A macOS menu bar app that records meetings and transcribes them to text (Swift, AppKit + SwiftUI, macOS 14.4+, Apple Silicon).

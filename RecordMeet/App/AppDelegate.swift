@@ -16,7 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var session: RecordingSession?
     private var isStarting = false
     private var isExporting = false
-    private var isTranscribing = false
+    private let transcriptions = TranscriptionQueue()
+    private var isTranscribing: Bool { transcriptions.isBusy }
     /// Non-nil while the Whisper model is being downloaded or prepared; shown next to the icon.
     private var whisperDownloadStatus: String?
     private var timer: Timer?
@@ -90,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controls.onPause = { [weak self] in self?.togglePause() }
         controls.onMicrophone = { [weak self] in self?.toggleMicrophone() }
         controls.onStop = { [weak self] in self?.stopRecording() }
+        transcriptions.onChange = { [weak self] in self?.refreshStatusItem() }
 
         runDevelopmentCommand()
         // One-shot development runs must not pop up questions.
@@ -111,6 +113,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func meetingChanged(_ meeting: Meeting?) {
         PromptPanel.shared.dismiss()
+        // A transcription in progress slows down for the meeting, or speeds up after it.
+        refreshStatusItem()
         // The recorder needs to know which browser to capture, whether or not questions are on.
         // A recording in progress keeps its browser when the meeting seems to end.
         if let meeting {
@@ -143,7 +147,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Development aids; each one does its job and quits.
     ///   --test-record <seconds> [--teams]      record, export (and transcribe if enabled)
-    ///   --transcribe <audio file>              write <file>.txt next to it
+    ///   --transcribe <audio file> [<file>…]    write <file>.txt next to each, one after another
+    ///   --transcribe <file> --gentle           the same at the pace used during a meeting
+    ///   --transcribe <file> --pause-test       pauses the transcription from second 3 to 8
     ///   --download-whisper                     download and prepare the Whisper model
     ///   --chunks <audio file>                  log how the file is cut for the cloud engines
     ///   --test-record <seconds> --pause-test   pauses seconds 3 to 6 of the test recording
@@ -162,11 +168,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             quitWhenIdle = true
             testDuration = seconds
             startRecording(source: arguments.contains("--teams") ? .teams : .allSystem)
-        } else if let path = value("--transcribe") {
+        } else if let first = arguments.firstIndex(of: "--transcribe") {
             quitWhenIdle = true
-            let url = URL(fileURLWithPath: path)
-            transcribe(tracks: [(url, nil)], to: url.deletingPathExtension().appendingPathExtension("txt"),
-                       engine: engine, language: language) { _ in }
+            // Several files go through the queue one after another.
+            for path in arguments[(first + 1)...].prefix(while: { !$0.hasPrefix("-") }) {
+                let url = URL(fileURLWithPath: path)
+                transcribe(tracks: [(url, nil)], to: url.deletingPathExtension().appendingPathExtension("txt"),
+                           engine: engine, language: language) { _ in }
+            }
+            if arguments.contains("--pause-test") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.toggleTranscriptionPause() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.toggleTranscriptionPause() }
+            }
         } else if let path = value("--chunks") {
             // Shows how a file would be cut for the cloud engines; sends nothing anywhere.
             do {
@@ -232,8 +245,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Never lose a recording to Quit: stop, export, then terminate. A transcription in
-        // progress is abandoned; the raw tracks stay on disk in that case.
+        // Never lose a recording to Quit: stop, export, then terminate. Transcriptions in
+        // progress or waiting are abandoned; the raw tracks stay on disk in that case.
         guard session != nil || isExporting else { return .terminateNow }
         quitWhenIdle = true
         if session != nil { stopRecording() }
@@ -269,7 +282,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item("Start Recording", #selector(toggleRecording), shortcut: .record))
         }
         if isTranscribing {
-            menu.addItem(disabled("Transcribing…"))
+            let waiting = transcriptions.waitingCount
+            if transcriptions.isPaused {
+                menu.addItem(disabled("Transcription paused"))
+            } else if transcriptions.isSlowedDown {
+                menu.addItem(disabled("Transcribing slowly during the meeting…"))
+            } else {
+                menu.addItem(disabled("Transcribing…"))
+            }
+            if waiting > 0 {
+                menu.addItem(disabled(waiting == 1 ? "1 more recording waiting" : "\(waiting) more recordings waiting"))
+            }
+            menu.addItem(item(transcriptions.isPaused ? "Resume Transcription" : "Pause Transcription",
+                              #selector(toggleTranscriptionPause)))
         }
         if let whisperDownloadStatus {
             menu.addItem(disabled("Whisper model: \(whisperDownloadStatus)"))
@@ -323,6 +348,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let session, session.hasMicrophone else { return }
         session.isMicrophoneMuted.toggle()
         refreshStatusItem()
+    }
+
+    @objc private func toggleTranscriptionPause() {
+        transcriptions.setPaused(!transcriptions.isPaused)
     }
 
     @objc private func openLastTranscript() {
@@ -467,39 +496,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Transcription
 
+    /// Adds a recording to the transcription queue; `completion` gets whether a transcript was written.
     private func transcribe(
         tracks: [(url: URL, speaker: String?)], to output: URL,
         engine: TranscriptionEngine? = nil, language: TranscriptionLanguage? = nil,
         completion: @escaping (Bool) -> Void
     ) {
-        guard !isTranscribing, let engine = engine ?? activeEngine else {
+        guard let engine = engine ?? activeEngine else {
             completion(false)
             quitIfRequested()
             return
         }
-        let language = language ?? self.language
-        isTranscribing = true
-        refreshStatusItem()
-        let started = Date()
-        Log.write("Transcription started (engine: \(engine.rawValue), language: \(language.rawValue))")
-        Task { @MainActor in
-            var succeeded = false
-            do {
-                let segments = try await Transcriber.run(tracks: tracks, engine: engine, language: language)
-                try Transcript.render(segments).write(to: output, atomically: true, encoding: .utf8)
-                self.lastTranscript = output
-                succeeded = true
-                Log.write(String(format: "Transcript saved in %.1f s (%d segments): %@",
-                                 Date().timeIntervalSince(started), segments.count, output.path))
-            } catch {
-                Log.write("Transcription failed: \(error)")
-                if !self.quitWhenIdle { self.showError("Couldn't transcribe the recording", error) }
+        transcriptions.add(.init(tracks: tracks, output: output, engine: engine, language: language ?? self.language) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let url):
+                self.lastTranscript = url
+                completion(true)
+            case .failure(let error):
+                completion(false)
+                if !self.quitWhenIdle { self.showError("Couldn't transcribe \(output.deletingPathExtension().lastPathComponent)", error) }
             }
-            self.isTranscribing = false
-            completion(succeeded)
             self.refreshStatusItem()
             self.quitIfRequested()
-        }
+        })
     }
 
     // MARK: - Status item
@@ -522,9 +542,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if let whisperDownloadStatus {
             title = " Whisper: \(whisperDownloadStatus)"
         }
+        // While a meeting is on (or being recorded) the meeting app needs the Mac for the camera.
+        transcriptions.setGentle(session != nil || meetingDetector?.current != nil
+            || CommandLine.arguments.contains("--gentle"))
+
         var badge: StatusIcon.Badge?
         if isTranscribing {
-            badge = .transcribing
+            badge = transcriptions.isPaused ? .transcriptionPaused : .transcribing
         } else if isExporting || whisperDownloadStatus != nil {
             badge = .saving
         }
