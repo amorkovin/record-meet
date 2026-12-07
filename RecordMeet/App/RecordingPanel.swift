@@ -23,7 +23,9 @@ final class RecordingControls: ObservableObject {
 /// It floats over full-screen meetings, can be dragged anywhere and never takes the focus.
 final class RecordingPanel {
     static let shared = RecordingPanel()
+    private static let originKey = "RecordingPanelOrigin"
     private var panel: NSPanel?
+    private var moveObserver: NSObjectProtocol?
 
     func show(_ controls: RecordingControls) {
         guard panel == nil else { return }
@@ -39,21 +41,51 @@ final class RecordingPanel {
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.hidesOnDeactivate = false
-        panel.isMovableByWindowBackground = true
         panel.isReleasedWhenClosed = false
-        // Top centre by default (the questions appear top right); afterwards wherever it was dragged.
-        if let screen = NSScreen.main ?? NSScreen.screens.first {
-            let area = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(x: area.midX - size.width / 2, y: area.maxY - size.height - 12))
-        }
-        panel.setFrameAutosaveName("RecordingPanel")
+        panel.setFrameOrigin(Self.initialOrigin(for: size))
+        moveObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didMoveNotification, object: panel, queue: .main
+        ) { [weak self] _ in self?.saveOrigin() }
         panel.orderFrontRegardless()
         self.panel = panel
     }
 
     func close() {
+        saveOrigin()
+        if let moveObserver { NotificationCenter.default.removeObserver(moveObserver) }
+        moveObserver = nil
         panel?.close()
         panel = nil
+    }
+
+    /// Called by the view when a drag starts on it; the window server then moves the panel
+    /// until the mouse button is released. (A SwiftUI hosting view swallows the clicks that
+    /// `isMovableByWindowBackground` relies on, so the drag is started by hand.)
+    func beginDrag() {
+        guard let panel, let event = NSApp.currentEvent,
+              event.type == .leftMouseDragged || event.type == .leftMouseDown else { return }
+        panel.performDrag(with: event)
+    }
+
+    private func saveOrigin() {
+        guard let panel else { return }
+        UserDefaults.standard.set(NSStringFromPoint(panel.frame.origin), forKey: Self.originKey)
+    }
+
+    /// Where it was left last time, if that place is still on a connected screen; otherwise
+    /// top centre of the main screen (the questions appear top right).
+    private static func initialOrigin(for size: NSSize) -> NSPoint {
+        if let saved = UserDefaults.standard.string(forKey: originKey) {
+            let frame = NSRect(origin: NSPointFromString(saved), size: size)
+            if let screen = NSScreen.screens.first(where: { $0.visibleFrame.intersects(frame) }) {
+                let area = screen.visibleFrame
+                return NSPoint(
+                    x: min(max(frame.minX, area.minX), max(area.minX, area.maxX - size.width)),
+                    y: min(max(frame.minY, area.minY), max(area.minY, area.maxY - size.height)))
+            }
+        }
+        guard let area = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else { return .zero }
+        return NSPoint(x: area.midX - size.width / 2, y: area.maxY - size.height - 12)
     }
 }
 
@@ -123,6 +155,8 @@ struct RecordingPanelView: View {
         .padding(.vertical, 9)
         .background(.regularMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(.separator))
+        .contentShape(Capsule())
+        .gesture(DragGesture(minimumDistance: 2).onChanged { _ in RecordingPanel.shared.beginDrag() })
         .fixedSize()
     }
 
