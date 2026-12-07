@@ -67,9 +67,9 @@ enum ShortcutAction: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .record: return "Начать и остановить запись"
-        case .pause: return "Пауза и продолжение"
-        case .microphone: return "Мой микрофон в записи"
+        case .record: return "Start and stop recording"
+        case .pause: return "Pause and resume"
+        case .microphone: return "Record My Microphone"
         }
     }
 

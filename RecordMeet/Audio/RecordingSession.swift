@@ -67,7 +67,7 @@ final class RecordingSession {
 
     /// The raw tracks with the speaker each one carries.
     var tracks: [(url: URL, speaker: String?)] {
-        [(systemTrack, "Участники"), (micTrack, "Я")]
+        [(systemTrack, "Participants"), (micTrack, "Me")]
     }
 
     /// Where the transcript of this recording goes.

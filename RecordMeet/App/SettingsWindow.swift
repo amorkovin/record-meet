@@ -23,10 +23,10 @@ final class SettingsWindowController {
         if window == nil {
             let tabs = SettingsTabs()
             tabs.tabStyle = .toolbar
-            tabs.add("Основные", "gearshape", GeneralSettings())
-            tabs.add("Запись", "waveform", RecordingSettings())
-            tabs.add("Расшифровка", "text.bubble", TranscriptionSettings(model: model))
-            tabs.add("Облачные сервисы", "cloud", CloudSettings())
+            tabs.add("General", "gearshape", GeneralSettings())
+            tabs.add("Recording", "waveform", RecordingSettings())
+            tabs.add("Transcription", "text.bubble", TranscriptionSettings(model: model))
+            tabs.add("Cloud Services", "cloud", CloudSettings())
             let window = NSWindow(contentViewController: tabs)
             window.styleMask = [.titled, .closable, .miniaturizable]
             window.toolbarStyle = .preference
@@ -83,7 +83,7 @@ private final class SettingsTabs: NSTabViewController {
     }
 }
 
-// MARK: - Основные
+// MARK: - General
 
 private struct GeneralSettings: View {
     @AppStorage(RecordingSession.folderKey) private var folder = ""
@@ -91,30 +91,30 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Section("Папка записей") {
+            Section("Recordings Folder") {
                 HStack {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: RecordingSession.folder.path))
                         .resizable().frame(width: 20, height: 20)
                     Text(displayPath).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Изменить…", action: chooseFolder)
+                    Button("Change…", action: chooseFolder)
                 }
                 if !folder.isEmpty {
-                    Button("Вернуть стандартную папку") { folder = "" }
+                    Button("Restore Default Folder") { folder = "" }
                 }
             }
 
             Section {
-                Toggle("Предлагать запись, когда начинается митинг", isOn: Binding(get: { !skipMeetingPrompt }, set: { skipMeetingPrompt = !$0 }))
-                Text("Record Meet замечает звонки в Microsoft Teams, Zoom и Google Meet и спрашивает, записать ли их.")
+                Toggle("Offer to record when a meeting starts", isOn: Binding(get: { !skipMeetingPrompt }, set: { skipMeetingPrompt = !$0 }))
+                Text("Record Meet notices calls in Microsoft Teams, Zoom, and Google Meet and asks whether to record them.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
-            Section("Сочетания клавиш") {
+            Section("Keyboard Shortcuts") {
                 ForEach(ShortcutAction.allCases, id: \.rawValue) { action in
                     LabeledContent(action.title) { ShortcutField(action: action) }
                 }
-                Text("Работают из любого приложения. Нажмите на сочетание, чтобы задать новое; Esc отменяет ввод.")
+                Text("They work from any app. Click a shortcut to set a new one; Esc cancels.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -133,8 +133,8 @@ private struct GeneralSettings: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.directoryURL = RecordingSession.folder
-        panel.prompt = "Выбрать"
-        panel.message = "Папка, в которую сохраняются записи и расшифровки"
+        panel.prompt = "Choose"
+        panel.message = "The folder where recordings and transcripts are saved"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         folder = url.path
     }
@@ -155,12 +155,12 @@ private struct ShortcutField: View {
     var body: some View {
         HStack(spacing: 6) {
             Button(action: { isListening ? stop() : listen() }) {
-                Text(isListening ? "Нажмите сочетание…" : shortcut?.display ?? "Не задано")
+                Text(isListening ? "Press a shortcut…" : shortcut?.display ?? "Not set")
                     .frame(minWidth: 130)
             }
             Button(action: { save(nil) }) { Image(systemName: "xmark.circle.fill") }
                 .buttonStyle(.borderless)
-                .help("Убрать сочетание")
+                .help("Remove shortcut")
                 .opacity(shortcut == nil || isListening ? 0 : 1)
         }
         .onDisappear { if isListening { stop() } }
@@ -205,7 +205,7 @@ extension Notification.Name {
     static let shortcutsChanged = Notification.Name("RecordMeetShortcutsChanged")
 }
 
-// MARK: - Запись
+// MARK: - Recording
 
 private struct RecordingSettings: View {
     @AppStorage("source") private var source = SystemAudioRecorder.Source.teams.rawValue
@@ -214,18 +214,18 @@ private struct RecordingSettings: View {
     var body: some View {
         Form {
             Section {
-                Picker("Что записывать", selection: $source) {
-                    Text("Только приложение митинга").tag(SystemAudioRecorder.Source.teams.rawValue)
-                    Text("Весь звук компьютера").tag(SystemAudioRecorder.Source.allSystem.rawValue)
+                Picker("What to record", selection: $source) {
+                    Text("Meeting app only").tag(SystemAudioRecorder.Source.teams.rawValue)
+                    Text("All computer audio").tag(SystemAudioRecorder.Source.allSystem.rawValue)
                 }
                 .pickerStyle(.radioGroup)
-                Text("«Только приложение митинга» — звук Microsoft Teams, Zoom и браузера, в котором идёт митинг; музыка и уведомления других программ в запись не попадают. Изменение действует со следующей записи.")
+                Text("“Meeting app only” captures audio from Microsoft Teams, Zoom, and the browser running the meeting; music and notifications from other apps stay out of the recording. The change takes effect with the next recording.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Section {
-                Toggle("Сохранять отдельные дорожки", isOn: $keepTracks)
-                Text("Рядом с записью остаются два файла: голоса участников и ваш микрофон.")
+                Toggle("Keep separate tracks", isOn: $keepTracks)
+                Text("Two extra files are kept next to the recording: the participants' voices and your microphone.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -233,7 +233,7 @@ private struct RecordingSettings: View {
     }
 }
 
-// MARK: - Расшифровка
+// MARK: - Transcription
 
 private struct TranscriptionSettings: View {
     @ObservedObject var model: SettingsModel
@@ -244,15 +244,15 @@ private struct TranscriptionSettings: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Расшифровывать после записи", isOn: Binding(get: { !skipTranscription }, set: { skipTranscription = !$0 }))
-                Picker("Движок", selection: $engine) {
+                Toggle("Transcribe after recording", isOn: Binding(get: { !skipTranscription }, set: { skipTranscription = !$0 }))
+                Picker("Engine", selection: $engine) {
                     ForEach(TranscriptionEngine.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
                 }
                 if let selected = TranscriptionEngine(rawValue: engine), !isUsable(selected) {
-                    Text("Сейчас недоступен: \(selected.unavailableReason). Пока это так, используется другой доступный движок.")
+                    Text("Currently unavailable: \(selected.unavailableReason). Until that changes, another available engine is used.")
                         .font(.caption).foregroundStyle(.orange)
                 }
-                Picker("Язык митинга", selection: $language) {
+                Picker("Meeting language", selection: $language) {
                     ForEach(languages, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
                 }
             }
@@ -260,34 +260,34 @@ private struct TranscriptionSettings: View {
             .onChange(of: engine) { _ in dropAutoLanguageForApple() }
             .onAppear(perform: dropAutoLanguageForApple)
 
-            Section("Модель Whisper") {
+            Section("Whisper Model") {
                 HStack {
                     if let status = model.whisperStatus {
                         ProgressView().controlSize(.small)
-                        Text("Загрузка: \(status)")
+                        Text(status.prefix(1).uppercased() + status.dropFirst())
                     } else if model.whisperDownloaded {
-                        Label("Скачана", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Label("Downloaded", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     } else {
-                        Text("Не скачана (\(WhisperModel.sizeDescription))")
+                        Text("Not downloaded (\(WhisperModel.sizeDescription))")
                     }
                     Spacer()
                     if model.whisperStatus == nil {
                         if model.whisperDownloaded {
-                            Button("Удалить", action: model.deleteWhisper).disabled(model.isTranscribing)
+                            Button("Delete", action: model.deleteWhisper).disabled(model.isTranscribing)
                         } else {
-                            Button("Скачать", action: model.downloadWhisper)
+                            Button("Download", action: model.downloadWhisper)
                         }
                     }
                 }
-                Text("Расшифровка на этом Mac без отправки записи в интернет; лучше встроенной для русского языка.")
+                Text("Transcription on this Mac without sending the recording to the internet; better than the built-in engine for Russian.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Section {
                 HStack {
-                    Text(model.isTranscribing ? "Идёт расшифровка…" : "Расшифровать готовую запись")
+                    Text(model.isTranscribing ? "Transcribing…" : "Transcribe an existing recording")
                     Spacer()
-                    Button("Выбрать аудиофайл…", action: model.transcribeFile).disabled(model.isTranscribing)
+                    Button("Choose Audio File…", action: model.transcribeFile).disabled(model.isTranscribing)
                 }
             }
         }
@@ -310,7 +310,7 @@ private struct TranscriptionSettings: View {
     }
 }
 
-// MARK: - Облачные сервисы
+// MARK: - Cloud Services
 
 private struct CloudSettings: View {
     @State private var clickMonitor: Any?
@@ -321,7 +321,7 @@ private struct CloudSettings: View {
                 CloudProviderSection(provider: provider)
             }
             Section {
-                Text("Запись отправляется на серверы выбранного сервиса и оплачивается по вашему ключу. Ключи хранятся в «Связке ключей». Claude в этом списке нет: его API принимает текст, изображения и PDF, но не звук.")
+                Text("The recording is sent to the selected service's servers and billed to your key. Keys are stored in Keychain. Claude is not on this list: its API accepts text, images, and PDFs, but not audio.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -380,13 +380,13 @@ private struct CloudProviderSection: View {
     var body: some View {
         Section(provider.title) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Ключ API")
+                Text("API Key")
                 HStack(spacing: 8) {
                     Group {
                         if isRevealed {
-                            TextField("Ключ API", text: $apiKey, prompt: Text("Вставьте ключ"))
+                            TextField("API Key", text: $apiKey, prompt: Text("Paste the key"))
                         } else {
-                            SecureField("Ключ API", text: $apiKey, prompt: Text("Вставьте ключ"))
+                            SecureField("API Key", text: $apiKey, prompt: Text("Paste the key"))
                         }
                     }
                     .labelsHidden()
@@ -402,18 +402,18 @@ private struct CloudProviderSection: View {
                         Image(systemName: isRevealed ? "eye.slash" : "eye").frame(width: 22, height: 18)
                     }
                     .buttonStyle(.borderless)
-                    .help(isRevealed ? "Скрыть ключ" : "Показать ключ")
+                    .help(isRevealed ? "Hide key" : "Show key")
                 }
                 statusLine
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Модель")
+                Text("Model")
                 HStack(spacing: 8) {
                     // Free text on purpose: any model name works, the menu only saves typing.
-                    TextField("Модель", text: $model, prompt: Text(provider.defaultModel))
+                    TextField("Model", text: $model, prompt: Text(provider.defaultModel))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                    Menu("Выбрать") {
+                    Menu("Choose") {
                         ForEach(provider.presetModels, id: \.self) { name in
                             Button(name) { model = name }
                         }
@@ -468,35 +468,35 @@ private struct CloudProviderSection: View {
         HStack(spacing: 5) {
             if edited {
                 Image(systemName: "pencil.circle").foregroundStyle(.secondary)
-                Text("Не сохранено — нажмите Enter или кликните вне поля").foregroundStyle(.secondary)
+                Text("Not saved — press Enter or click outside the field").foregroundStyle(.secondary)
             } else {
                 switch status {
                 case .none:
-                    Text("Ключ не задан").foregroundStyle(.secondary)
+                    Text("No key set").foregroundStyle(.secondary)
                 case .saved:
                     Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
-                    Text("Ключ сохранён").foregroundStyle(.secondary)
+                    Text("Key saved").foregroundStyle(.secondary)
                 case .loading:
                     ProgressView().controlSize(.mini)
-                    Text("Читаю ключ из «Связки ключей»…").foregroundStyle(.secondary)
+                    Text("Reading the key from Keychain…").foregroundStyle(.secondary)
                 case .unreadable:
                     Image(systemName: "lock.fill").foregroundStyle(.orange)
-                    Text("Ключ сохранён, но «Связка ключей» не дала его прочитать. Введите ключ заново или откройте вкладку ещё раз.").foregroundStyle(.orange)
+                    Text("The key is saved, but Keychain wouldn't let it be read. Enter the key again or reopen this tab.").foregroundStyle(.orange)
                 case .checking:
                     ProgressView().controlSize(.mini)
-                    Text("Ключ сохранён, проверяю…").foregroundStyle(.secondary)
+                    Text("Key saved, checking…").foregroundStyle(.secondary)
                 case .valid:
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                    Text("Ключ сохранён и принят сервисом").foregroundStyle(.green)
+                    Text("Key saved and accepted by the service").foregroundStyle(.green)
                 case .invalid(let reason):
                     Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
-                    Text("Ключ сохранён, но \(provider.title) его не принимает: \(reason)").foregroundStyle(.red)
+                    Text("Key saved, but \(provider.title) rejects it: \(reason)").foregroundStyle(.red)
                 case .unverified(let reason):
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    Text("Ключ сохранён; проверить не удалось: \(reason)").foregroundStyle(.orange)
+                    Text("Key saved; couldn't verify it: \(reason)").foregroundStyle(.orange)
                 case .removed:
                     Image(systemName: "trash").foregroundStyle(.secondary)
-                    Text("Ключ удалён").foregroundStyle(.secondary)
+                    Text("Key removed").foregroundStyle(.secondary)
                 }
             }
         }

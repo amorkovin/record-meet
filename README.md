@@ -1,40 +1,40 @@
 # Record Meet
 
-Приложение для строки меню macOS, которое записывает митинги и расшифровывает их в текст.
+A macOS menu bar app that records meetings and transcribes them to text.
 
-- Записывает голоса участников (звук Microsoft Teams, Zoom или браузера с митингом — либо весь звук компьютера) и ваш микрофон; на выходе один MP3.
-- Замечает начало митинга в Teams, Zoom и Google Meet и предлагает его записать.
-- Во время записи показывает небольшое окно: время, пауза, отключение своего микрофона, стоп.
-- Расшифровывает запись с метками «Я» / «Участники»: встроенным распознаванием Apple, локальной моделью Whisper или через OpenAI / Google Gemini по вашему ключу.
+- Records the participants' voices (audio from Microsoft Teams, Zoom, or the browser running the meeting — or all computer audio) and your microphone; the output is a single MP3.
+- Notices when a meeting starts in Teams, Zoom, or Google Meet and offers to record it.
+- Shows a small panel while recording: elapsed time, pause, mute your own microphone, stop.
+- Transcribes the recording with "Me" / "Participants" labels: with Apple's built-in speech recognition, a local Whisper model, or OpenAI / Google Gemini using your own key.
 
-Виртуальный аудиодрайвер не нужен: звук приложений снимается через Core Audio process tap.
+No virtual audio driver is needed: app audio is captured through a Core Audio process tap.
 
-## Требования
+## Requirements
 
-- Mac на Apple Silicon, macOS 14.4 или новее (встроенное распознавание Apple — с macOS 26).
-- Для сборки: Xcode и [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+- An Apple Silicon Mac running macOS 14.4 or later (Apple's built-in speech recognition requires macOS 26).
+- To build: Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
-## Сборка
+## Building
 
 ```bash
 scripts/build.sh Release
 ```
 
-Скрипт создаёт проект Xcode из `project.yml`, собирает приложение и печатает путь к нему.
+The script generates the Xcode project from `project.yml`, builds the app, and prints its path.
 
-Кодировщик MP3 (LAME, LGPL) уже лежит в `Vendor/lame`; пересобрать его из исходников можно командой `scripts/build-lame.sh`. Иконка приложения рисуется скриптом `swift scripts/make-icon.swift`.
+The MP3 encoder (LAME, LGPL) is already included in `Vendor/lame`; you can rebuild it from source with `scripts/build-lame.sh`. The app icon is drawn by `swift scripts/make-icon.swift`.
 
-## Разрешения
+## Permissions
 
-При первом запуске macOS спросит доступ к микрофону и к записи звука других приложений; для определения митинга в браузере — разрешение читать адреса вкладок.
+On first launch macOS asks for access to the microphone and to audio from other apps; detecting a meeting in the browser also needs permission to read tab addresses.
 
-## Где что лежит
+## Project layout
 
-| Папка | Содержимое |
+| Folder | Contents |
 |---|---|
-| `RecordMeet/App` | меню, окно записи, окно настроек |
-| `RecordMeet/Audio` | запись звука, определение митинга, экспорт в MP3 |
-| `RecordMeet/Transcription` | движки расшифровки |
-| `RecordMeet/Support` | журнал, сочетания клавиш, связка ключей |
+| `RecordMeet/App` | menu, recording panel, settings window |
+| `RecordMeet/Audio` | audio recording, meeting detection, MP3 export |
+| `RecordMeet/Transcription` | transcription engines |
+| `RecordMeet/Support` | logging, keyboard shortcuts, keychain |
 
-Записи по умолчанию сохраняются в `~/Music/Record Meet`, журнал — в `~/Library/Logs/RecordMeet.log`.
+Recordings are saved to `~/Music/Record Meet` by default; the log is at `~/Library/Logs/RecordMeet.log`.

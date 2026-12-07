@@ -131,13 +131,13 @@ final class MeetingDetector {
 
     private func detect() -> Meeting? {
         if let testPrefix {
-            return isCapturing(audioProcesses(bundlePrefixes: [testPrefix])) ? Meeting(title: "Митинг (проверка)", shortName: "Meeting") : nil
+            return isCapturing(audioProcesses(bundlePrefixes: [testPrefix])) ? Meeting(title: "Meeting (test)", shortName: "Meeting") : nil
         }
         if isCapturing(teamsAudioProcesses()) {
-            return Meeting(title: "Митинг в Microsoft Teams", shortName: "Teams")
+            return Meeting(title: "Meeting in Microsoft Teams", shortName: "Teams")
         }
         if isCapturing(audioProcesses(bundlePrefixes: [MeetingApps.zoomPrefix])) {
-            return Meeting(title: "Митинг в Zoom", shortName: "Zoom")
+            return Meeting(title: "Meeting in Zoom", shortName: "Zoom")
         }
         var found: Meeting?
         for browser in MeetingApps.browsers {
@@ -159,7 +159,7 @@ final class MeetingDetector {
     private func meeting(in browser: Browser) -> Meeting? {
         // Cannot tell a call from any other use of the microphone: ask anyway, a needless
         // question costs less than a missed meeting.
-        let unidentified = Meeting(title: "Звонок в \(browser.name)", shortName: "Meeting", browserPrefixes: browser.audioPrefixes)
+        let unidentified = Meeting(title: "Call in \(browser.name)", shortName: "Meeting", browserPrefixes: browser.audioPrefixes)
         guard browser.scriptable else { return unidentified }
 
         var state = tabStates[browser.bundleID] ?? TabState()
@@ -175,7 +175,7 @@ final class MeetingDetector {
 
         switch state.result {
         case .meeting(let name):
-            return Meeting(title: "Митинг в \(name)", shortName: name.replacingOccurrences(of: "Microsoft ", with: ""),
+            return Meeting(title: "Meeting in \(name)", shortName: name.replacingOccurrences(of: "Microsoft ", with: ""),
                            browserPrefixes: browser.audioPrefixes)
         case .unknown: return unidentified
         case .noMeeting, nil: return nil

@@ -15,7 +15,7 @@ enum Exporter {
             .filter { $0.length > 0 }
         guard let format = files.first?.processingFormat else {
             throw NSError(domain: "RecordMeet", code: 3, userInfo: [
-                NSLocalizedDescriptionKey: "Запись пуста: звук не был захвачен",
+                NSLocalizedDescriptionKey: "The recording is empty: no audio was captured",
             ])
         }
 
@@ -56,7 +56,7 @@ private final class MP3Encoder {
     private var mp3 = [UInt8](repeating: 0, count: 0)
 
     init(output: URL, sampleRate: Double) throws {
-        guard let lame = lame_init() else { throw Self.error("Не удалось создать кодировщик MP3") }
+        guard let lame = lame_init() else { throw Self.error("Couldn't create the MP3 encoder") }
         self.lame = lame
         self.output = output
         lame_set_num_channels(lame, 1)
@@ -66,7 +66,7 @@ private final class MP3Encoder {
         lame_set_quality(lame, 5)
         guard lame_init_params(lame) >= 0 else {
             lame_close(lame)
-            throw Self.error("Кодировщик MP3 не принял параметры записи")
+            throw Self.error("The MP3 encoder rejected the recording parameters")
         }
         FileManager.default.createFile(atPath: output.path, contents: nil)
         do {
@@ -89,14 +89,14 @@ private final class MP3Encoder {
         let capacity = frames + frames / 4 + 7200
         if mp3.count < capacity { mp3 = [UInt8](repeating: 0, count: capacity) }
         let written = lame_encode_buffer_ieee_float(lame, samples, samples, Int32(frames), &mp3, Int32(mp3.count))
-        guard written >= 0 else { throw Self.error("Ошибка кодирования MP3 (\(written))") }
+        guard written >= 0 else { throw Self.error("MP3 encoding error (\(written))") }
         try handle.write(contentsOf: Data(mp3[0..<Int(written)]))
     }
 
     func finish() throws -> URL {
         if mp3.count < 7200 { mp3 = [UInt8](repeating: 0, count: 7200) }
         let flushed = lame_encode_flush(lame, &mp3, Int32(mp3.count))
-        guard flushed >= 0 else { throw Self.error("Ошибка завершения MP3 (\(flushed))") }
+        guard flushed >= 0 else { throw Self.error("MP3 finalization error (\(flushed))") }
         try handle.write(contentsOf: Data(mp3[0..<Int(flushed)]))
 
         // LAME reserves the first frame for an info tag (exact length, seeking); fill it in now.

@@ -49,10 +49,10 @@ targets:
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.utilities
         NSPrincipalClass: NSApplication
-        NSMicrophoneUsageDescription: Record Meet записывает ваш голос во время митинга.
-        NSAudioCaptureUsageDescription: Record Meet записывает звук участников митинга.
-        NSAppleEventsUsageDescription: Record Meet смотрит адреса открытых вкладок, чтобы отличить митинг в браузере от другого использования микрофона.
-        NSSpeechRecognitionUsageDescription: Record Meet расшифровывает записи митингов в текст на этом Mac.
+        NSMicrophoneUsageDescription: Record Meet records your voice during a meeting.
+        NSAudioCaptureUsageDescription: Record Meet records the audio of the meeting participants.
+        NSAppleEventsUsageDescription: Record Meet looks at the addresses of open tabs to tell a meeting in the browser from other microphone use.
+        NSSpeechRecognitionUsageDescription: Record Meet transcribes meeting recordings to text on this Mac.
     settings:
       base:
         PRODUCT_NAME: RecordMeet

@@ -24,7 +24,7 @@ enum AudioChunker {
               let inputBuffer = AVAudioPCMBuffer(pcmFormat: input, frameCapacity: 32_768),
               let outputBuffer = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: 16_384)
         else {
-            throw TranscriptionError.engineUnavailable("Не удалось прочитать аудиофайл \(url.lastPathComponent)")
+            throw TranscriptionError.engineUnavailable("Couldn't read the audio file \(url.lastPathComponent)")
         }
         if input.channelCount > 1 { converter.downmix = true }
 

@@ -125,8 +125,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 recordingSawMeeting = true
             } else if !isStarting, !isExporting {
                 PromptPanel.shared.show(
-                    title: meeting.title, message: "Записать его?",
-                    confirm: "Записать", cancel: "Не сейчас", timeout: 30
+                    title: meeting.title, message: "Record it?",
+                    confirm: "Record", cancel: "Not Now", timeout: 30
                 ) { [weak self] in
                     guard let self else { return }
                     self.startRecording(source: self.source)
@@ -135,8 +135,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if session != nil, recordingSawMeeting {
             // Only a question: stopping by mistake would lose the rest of a meeting.
             PromptPanel.shared.show(
-                title: "Митинг закончился", message: "Остановить запись?",
-                confirm: "Остановить", cancel: "Продолжить", timeout: 60
+                title: "The meeting has ended", message: "Stop recording?",
+                confirm: "Stop", cancel: "Continue", timeout: 60
             ) { [weak self] in self?.stopRecording() }
         }
     }
@@ -249,35 +249,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
 
         if let session {
-            menu.addItem(item(session.isPaused ? "Продолжить запись" : "Пауза", #selector(togglePause), shortcut: .pause))
-            menu.addItem(item("Остановить запись", #selector(toggleRecording), shortcut: .record))
+            menu.addItem(item(session.isPaused ? "Resume recording" : "Pause", #selector(togglePause), shortcut: .pause))
+            menu.addItem(item("Stop recording", #selector(toggleRecording), shortcut: .record))
             if session.hasMicrophone {
-                let mic = item("Мой микрофон в записи", #selector(toggleMicrophone), shortcut: .microphone)
+                let mic = item("Record My Microphone", #selector(toggleMicrophone), shortcut: .microphone)
                 mic.state = session.isMicrophoneMuted ? .off : .on
                 menu.addItem(mic)
             } else {
-                menu.addItem(disabled("Микрофон недоступен, пишу только участников"))
+                menu.addItem(disabled("Microphone unavailable, recording participants only"))
             }
         } else if isExporting {
-            menu.addItem(disabled("Сохраняю запись…"))
+            menu.addItem(disabled("Saving recording…"))
         } else {
-            menu.addItem(item("Начать запись", #selector(toggleRecording), shortcut: .record))
+            menu.addItem(item("Start Recording", #selector(toggleRecording), shortcut: .record))
         }
         if isTranscribing {
-            menu.addItem(disabled("Расшифровываю…"))
+            menu.addItem(disabled("Transcribing…"))
         }
         if let whisperDownloadStatus {
-            menu.addItem(disabled("Модель Whisper: \(whisperDownloadStatus)"))
+            menu.addItem(disabled("Whisper model: \(whisperDownloadStatus)"))
         }
 
         menu.addItem(.separator())
-        menu.addItem(item("Открыть папку записей", #selector(openFolder)))
-        let preferences = item("Настройки…", #selector(openSettings))
+        menu.addItem(item("Open Recordings Folder", #selector(openFolder)))
+        let preferences = item("Settings…", #selector(openSettings))
         preferences.keyEquivalent = ","
         preferences.keyEquivalentModifierMask = [.command]
         menu.addItem(preferences)
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Выйти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
     private func item(_ title: String, _ action: Selector, shortcut: ShortcutAction? = nil) -> NSMenuItem {
@@ -339,7 +339,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audio, .movie]
         panel.directoryURL = RecordingSession.folder
-        panel.message = "Выберите запись для расшифровки"
+        panel.message = "Choose a recording to transcribe"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         transcribe(tracks: [(url, nil)], to: url.deletingPathExtension().appendingPathExtension("txt")) { [weak self] succeeded in
             if succeeded { self?.openLastTranscript() }
@@ -353,14 +353,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             quitIfRequested()
             return
         }
-        whisperDownloadStatus = "загрузка 0%"
+        whisperDownloadStatus = "downloading 0%"
         refreshStatusItem()
         Log.write("Whisper: downloading \(WhisperModel.variant)")
         Task { @MainActor in
             do {
                 try await WhisperModel.shared.download { fraction in
                     DispatchQueue.main.async {
-                        self.whisperDownloadStatus = fraction.map { "загрузка \(Int($0 * 100))%" } ?? "подготовка…"
+                        self.whisperDownloadStatus = fraction.map { "downloading \(Int($0 * 100))%" } ?? "preparing…"
                         self.refreshStatusItem()
                     }
                 }
@@ -369,7 +369,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.preferredEngine = .whisper
             } catch {
                 Log.write("Whisper: download failed: \(error.localizedDescription)")
-                if !self.quitWhenIdle { self.showError("Не удалось скачать модель Whisper", error) }
+                if !self.quitWhenIdle { self.showError("Couldn't download the Whisper model", error) }
             }
             // Progress callbacks hop through the main queue; clear the status after the last one.
             DispatchQueue.main.async {
@@ -417,7 +417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     }
                 } catch {
                     Log.write("Recording failed to start: \(error.localizedDescription)")
-                    self.showError("Не удалось начать запись", error)
+                    self.showError("Couldn't start recording", error)
                 }
                 self.refreshStatusItem()
             }
@@ -453,7 +453,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .failure(let error):
                 // The raw tracks are the only copy of the recording now: they stay.
                 Log.write("Export failed: \(error.localizedDescription)")
-                if !self.quitWhenIdle { self.showError("Не удалось сохранить запись", error) }
+                if !self.quitWhenIdle { self.showError("Couldn't save the recording", error) }
             }
             self.refreshStatusItem()
             self.quitIfRequested()
@@ -488,7 +488,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                  Date().timeIntervalSince(started), segments.count, output.path))
             } catch {
                 Log.write("Transcription failed: \(error)")
-                if !self.quitWhenIdle { self.showError("Не удалось расшифровать запись", error) }
+                if !self.quitWhenIdle { self.showError("Couldn't transcribe the recording", error) }
             }
             self.isTranscribing = false
             completion(succeeded)

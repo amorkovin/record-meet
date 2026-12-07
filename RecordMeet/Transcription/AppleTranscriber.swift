@@ -24,7 +24,7 @@ enum AppleTranscriber {
         }
 
         guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: language.locale) else {
-            throw TranscriptionError.engineUnavailable("Распознавание Apple не поддерживает язык «\(language.title)»")
+            throw TranscriptionError.engineUnavailable("Apple speech recognition doesn't support this language: \(language.title)")
         }
         let module = DictationTranscriber(
             locale: locale, contentHints: [], transcriptionOptions: [.punctuation],

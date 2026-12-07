@@ -8,7 +8,7 @@ final class WhisperModel {
 
     /// Whisper large-v3-turbo, compressed: the best quality/size trade-off for meetings.
     static let variant = "openai_whisper-large-v3-v20240930_626MB"
-    static let sizeDescription = "≈630 МБ"
+    static let sizeDescription = "≈630 MB"
 
     private static let folderKey = "whisperModelFolder"
     private let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -46,7 +46,7 @@ final class WhisperModel {
 
     func transcribe(_ url: URL, language: TranscriptionLanguage) async throws -> [TranscriptSegment] {
         guard let modelFolder else {
-            throw TranscriptionError.engineUnavailable("Модель Whisper не скачана")
+            throw TranscriptionError.engineUnavailable("The Whisper model is not downloaded")
         }
         let pipeline = try await load(folder: modelFolder)
         let options = DecodingOptions(

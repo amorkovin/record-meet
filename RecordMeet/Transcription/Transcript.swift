@@ -14,18 +14,18 @@ enum TranscriptionEngine: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .apple: return "Встроенное распознавание Apple"
-        case .whisper: return "Whisper (локальная модель)"
-        case .openai: return "OpenAI (облако)"
-        case .google: return "Google Gemini (облако)"
+        case .apple: return "Apple built-in speech recognition"
+        case .whisper: return "Whisper (local model)"
+        case .openai: return "OpenAI (cloud)"
+        case .google: return "Google Gemini (cloud)"
         }
     }
 
     var unavailableReason: String {
         switch self {
-        case .apple: return "нужна macOS 26"
-        case .whisper: return "модель не скачана"
-        case .openai, .google: return "нужен ключ API"
+        case .apple: return "requires macOS 26"
+        case .whisper: return "the model is not downloaded"
+        case .openai, .google: return "an API key is required"
         }
     }
 
@@ -45,9 +45,9 @@ enum TranscriptionLanguage: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .english: return "Английский"
-        case .russian: return "Русский"
-        case .auto: return "Определять автоматически"
+        case .english: return "English"
+        case .russian: return "Russian"
+        case .auto: return "Detect automatically"
         }
     }
 
@@ -87,7 +87,7 @@ enum Transcriber {
     }
 
     /// Transcribes each track on its own and merges the results on the shared timeline, so the
-    /// speaker label comes from the track ("Я" / "Участники") and needs no diarization.
+    /// speaker label comes from the track ("Me" / "Participants") and needs no diarization.
     static func run(
         tracks: [(url: URL, speaker: String?)], engine: TranscriptionEngine, language: TranscriptionLanguage
     ) async throws -> [TranscriptSegment] {
@@ -98,7 +98,7 @@ enum Transcriber {
             switch engine {
             case .apple:
                 guard #available(macOS 26.0, *) else {
-                    throw TranscriptionError.engineUnavailable("Встроенное распознавание Apple требует macOS 26 или новее")
+                    throw TranscriptionError.engineUnavailable("Apple's built-in speech recognition requires macOS 26 or later")
                 }
                 segments = try await AppleTranscriber.transcribe(track.url, language: language.fixed)
             case .whisper:
@@ -115,7 +115,7 @@ enum Transcriber {
 }
 
 enum Transcript {
-    /// One paragraph per speaker turn: `[12:34] Участники: text`.
+    /// One paragraph per speaker turn: `[12:34] Participants: text`.
     static func render(_ segments: [TranscriptSegment]) -> String {
         var paragraphs: [TranscriptSegment] = []
         var previousStart = 0.0
@@ -131,7 +131,7 @@ enum Transcript {
             }
             previousStart = segment.start
         }
-        guard !paragraphs.isEmpty else { return "(речь не распознана)\n" }
+        guard !paragraphs.isEmpty else { return "(no speech recognized)\n" }
         return paragraphs.map { paragraph in
             let seconds = Int(paragraph.start)
             let time = seconds >= 3600

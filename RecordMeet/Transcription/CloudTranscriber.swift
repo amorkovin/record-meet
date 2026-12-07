@@ -72,10 +72,10 @@ extension CloudProvider {
             let message = (json?["error"] as? [String: Any])?["message"] as? String
             switch (self, status) {
             case (_, 200): return .valid
-            case (_, 401), (.google, 400), (.google, 403): return .invalid(message ?? "ошибка HTTP \(status)")
+            case (_, 401), (.google, 400), (.google, 403): return .invalid(message ?? "HTTP error \(status)")
             // OpenAI keys with restricted permissions may not list models and still transcribe.
-            case (.openai, 403): return .unknown("у ключа ограниченные права, список моделей ему недоступен")
-            default: return .unknown(message ?? "ошибка HTTP \(status)")
+            case (.openai, 403): return .unknown("the key has restricted permissions and can't list models")
+            default: return .unknown(message ?? "HTTP error \(status)")
             }
         } catch {
             return .unknown(error.localizedDescription)
@@ -92,7 +92,7 @@ enum CloudTranscriber {
 
     static func transcribe(_ url: URL, provider: CloudProvider, language: TranscriptionLanguage) async throws -> [TranscriptSegment] {
         guard let apiKey = provider.apiKey else {
-            throw TranscriptionError.engineUnavailable("Не удалось прочитать ключ API для \(provider.title) из «Связки ключей»")
+            throw TranscriptionError.engineUnavailable("Couldn't read the API key for \(provider.title) from Keychain")
         }
         let model = provider.model
         let chunks = AudioChunker.chunks(try AudioChunker.load(url))
@@ -144,7 +144,7 @@ enum CloudTranscriber {
                 }
                 // Rate limits and server hiccups are worth another try; anything else is not.
                 guard attempt < 4, status == 429 || status >= 500 else {
-                    throw TranscriptionError.engineUnavailable("\(provider.title): \(errorMessage(data) ?? "ошибка HTTP \(status)")")
+                    throw TranscriptionError.engineUnavailable("\(provider.title): \(errorMessage(data) ?? "HTTP error \(status)")")
                 }
             } catch let error as URLError where attempt < 4 {
                 Log.write("\(provider.title): \(error.localizedDescription), retrying")
@@ -186,7 +186,7 @@ enum CloudTranscriber {
 
     private static func openAIText(_ data: Data) throws -> String {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any], let text = json["text"] as? String else {
-            throw TranscriptionError.engineUnavailable("OpenAI: неожиданный формат ответа")
+            throw TranscriptionError.engineUnavailable("OpenAI: unexpected response format")
         }
         return text
     }
@@ -217,7 +217,7 @@ enum CloudTranscriber {
         ]
         guard let encoded = model.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encoded):generateContent") else {
-            throw TranscriptionError.engineUnavailable("Google Gemini: недопустимое название модели «\(model)»")
+            throw TranscriptionError.engineUnavailable("Google Gemini: invalid model name “\(model)”")
         }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -230,7 +230,7 @@ enum CloudTranscriber {
     private static func googleText(_ data: Data) throws -> String {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let candidates = json["candidates"] as? [[String: Any]] else {
-            throw TranscriptionError.engineUnavailable("Google Gemini: неожиданный формат ответа")
+            throw TranscriptionError.engineUnavailable("Google Gemini: unexpected response format")
         }
         let parts = (candidates.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
         let text = parts.compactMap { $0["text"] as? String }.joined()

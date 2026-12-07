@@ -129,7 +129,7 @@ struct RecordingPanelView: View {
                 }
             }
             .frame(width: 14)
-            .help(controls.isPaused ? "Запись на паузе" : "Идёт запись")
+            .help(controls.isPaused ? "Recording paused" : "Recording")
 
             Text(controls.time)
                 .font(.system(size: 15, weight: .medium).monospacedDigit())
@@ -139,17 +139,17 @@ struct RecordingPanelView: View {
             Divider().frame(height: 18)
 
             button(controls.isPaused ? "play.fill" : "pause.fill",
-                   help: (controls.isPaused ? "Продолжить запись" : "Пауза") + hint(.pause), action: controls.onPause)
+                   help: (controls.isPaused ? "Resume recording" : "Pause") + hint(.pause), action: controls.onPause)
 
             button(controls.hasMicrophone && !controls.isMicrophoneMuted ? "mic.fill" : "mic.slash.fill",
                    tint: controls.isMicrophoneMuted && controls.hasMicrophone ? .red : nil,
-                   help: !controls.hasMicrophone ? "Микрофон недоступен"
-                       : controls.isMicrophoneMuted ? "Мой микрофон не записывается — включить" + hint(.microphone)
-                       : "Не записывать мой микрофон" + hint(.microphone),
+                   help: !controls.hasMicrophone ? "Microphone unavailable"
+                       : controls.isMicrophoneMuted ? "My microphone is not being recorded — turn on" + hint(.microphone)
+                       : "Don't record my microphone" + hint(.microphone),
                    action: controls.onMicrophone)
                 .disabled(!controls.hasMicrophone)
 
-            button("stop.fill", help: "Остановить запись" + hint(.record), action: controls.onStop)
+            button("stop.fill", help: "Stop recording" + hint(.record), action: controls.onStop)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)

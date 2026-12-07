@@ -50,7 +50,7 @@ final class MicRecorder {
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else {
             throw NSError(domain: "RecordMeet", code: 2, userInfo: [
-                NSLocalizedDescriptionKey: "Микрофон не найден",
+                NSLocalizedDescriptionKey: "No microphone found",
             ])
         }
         Log.write("Microphone: format \(format)")
