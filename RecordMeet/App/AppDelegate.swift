@@ -333,6 +333,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let row = NSMenuItem(title: "\(job.title) — \(state)", action: nil, keyEquivalent: "")
         row.image = NSImage(systemSymbolName: !isCurrent ? "clock" : transcriptions.isPaused ? "pause.circle" : "waveform",
                             accessibilityDescription: state)
+        // macOS 27 hides menu item images unless the item asks for them. The property is not in the
+        // macOS 26 SDK this builds with, hence the key; 1 is `.visible`.
+        if row.responds(to: NSSelectorFromString("setPreferredImageVisibility:")) {
+            row.setValue(1, forKey: "preferredImageVisibility")
+        }
         let actions = NSMenu()
         // The pause holds the whole queue: the engines do not run side by side.
         actions.addItem(item(transcriptions.isPaused ? "Resume" : "Pause", #selector(toggleTranscriptionPause)))

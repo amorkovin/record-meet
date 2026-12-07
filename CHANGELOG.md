@@ -2,6 +2,12 @@
 
 Notable changes to Record Meet. Newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+#### Fixed
+
+- The icons of the transcription queue in the menu (a waveform for the recording in progress, a clock for those waiting, a pause sign) were not drawn on macOS 27, which hides menu icons unless the app asks for them.
+
 ## [0.2.0] - 2026-12-07
 
 #### Added
