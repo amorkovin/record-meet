@@ -14,12 +14,68 @@
   &nbsp;·&nbsp; Apple Silicon &nbsp;·&nbsp; macOS 14.4 or later
 </p>
 
-- **Notices the meeting for you.** A call in Microsoft Teams, Zoom or Google Meet (in the browser too) brings up a small question: record it? When the meeting ends, it asks whether to stop.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/feature-apps-dark.png">
+        <img src="docs/screenshots/feature-apps-light.png" alt="The names Microsoft Teams, Zoom, Google Meet and any other app, with an arrow down to the recording window" width="400">
+      </picture>
+      <br><b>Records any meeting</b><br>
+      Microsoft Teams, Zoom, Google Meet in the browser, or any other app: switch to <b>All computer audio</b> and everything the Mac plays is recorded. Both sides of the call end up in one MP3.
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/feature-quiet-dark.png">
+        <img src="docs/screenshots/feature-quiet-light.png" alt="A call window with four participants and the line: No bot in the call, no recording notice" width="400">
+      </picture>
+      <br><b>Nobody sees that you are recording</b><br>
+      No bot joins the call and the meeting app shows no recording notice, because the sound is taken on your Mac. The others know about the recording only if you tell them (and often <a href="#privacy">the law says you must</a>).
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/feature-prompts-dark.png">
+        <img src="docs/screenshots/feature-prompts-light.png" alt="Two questions: Meeting in Google Meet, record it? and The meeting has ended, stop recording?" width="400">
+      </picture>
+      <br><b>Notices when a meeting starts and ends</b><br>
+      When a call begins, a small question offers to record it: one click and it is running. When the meeting ends, another one reminds you to stop.
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/feature-transcript-dark.png">
+        <img src="docs/screenshots/feature-transcript-light.png" alt="A transcript with time stamps and the speakers Me and Participants, and the four engines: Whisper and Apple speech recognition on the Mac, OpenAI and Google Gemini in the cloud" width="400">
+      </picture>
+      <br><b>Transcribes in the cloud or on your Mac</b><br>
+      Turns the recording into text through the API of OpenAI or Google Gemini with your own key, or locally with Whisper or Apple's speech recognition, so that nothing leaves your Mac.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/feature-microphone-dark.png">
+        <img src="docs/screenshots/feature-microphone-light.png" alt="The recording window with the microphone on, then with the microphone off, and the shortcut Control-Option-Command-M" width="400">
+      </picture>
+      <br><b>Your microphone off in one click</b><br>
+      Noisy room and nothing to say? Press the microphone button in the recording window, or <code>⌃⌥⌘M</code>, and your side stays out of the recording while the participants are still recorded. Press it again when you speak.
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/feature-source-dark.png">
+        <img src="docs/screenshots/feature-source-light.png" alt="A list: the meeting app is recorded; music, notifications and videos in other apps are left out" width="400">
+      </picture>
+      <br><b>Only the meeting, not your music</b><br>
+      By default just the meeting app is captured, so music and notification sounds from other apps stay out of the recording.
+    </td>
+  </tr>
+</table>
+
+And also:
+
 - **Records both sides.** The participants' voices come from the meeting app's own audio, your voice from the microphone. The result is a single MP3.
-- **Only the meeting, not your music.** By default just the meeting app is captured, so notifications and music from other apps stay out of the recording. You can switch to all computer audio.
 - **No audio driver to install.** App audio is captured through a Core Audio process tap. There is no virtual device, and your sound settings stay as they are.
 - **A transcript with speakers.** Each line is marked "Me" or "Participants" and has a time stamp. The labels come from the two tracks, so they are never guessed.
-- **Four transcription engines.** Apple's built-in speech recognition and a local Whisper model run on your Mac. OpenAI and Google Gemini run in the cloud with your own API key.
 - **Stays out of the way.** It lives in the menu bar and has no Dock icon. A small window shows the time while recording, floats over full-screen meetings and never takes the focus.
 - **Private by default.** With a local engine nothing leaves your Mac. API keys are stored in the macOS Keychain.
 
