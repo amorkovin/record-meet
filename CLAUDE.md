@@ -28,7 +28,7 @@ scripts/build-lame.sh              # rebuilds Vendor/lame from the LAME sources 
 swift scripts/make-icon.swift      # redraws the app icon
 ```
 
-There are no unit tests. The app has development commands instead, each of which does its job and quits (see `runDevelopmentCommand` in `AppDelegate.swift`): `--test-record <seconds>`, `--transcribe <file>` (with `--pause-test` or `--cancel-test`), `--chunks <file>`, `--tabs <bundle id>`, `--readme-screenshots <folder>`, `--verify-key`, `--download-whisper`. Run them on the built binary: `build/DerivedData/Build/Products/Debug/RecordMeet.app/Contents/MacOS/RecordMeet --chunks file.mp3`. `-key value` arguments override a saved setting for that run.
+There are no unit tests. The app has development commands instead, each of which does its job and quits (see `runDevelopmentCommand` in `AppDelegate.swift`): `--test-record <seconds>`, `--transcribe <file>` (with `--pause-test` or `--cancel-test`), `--chunks <file>`, `--tabs <bundle id>`, `--readme-screenshots <folder>`, `--verify-key`, `--check-update`, `--download-whisper`. Run them on the built binary: `build/DerivedData/Build/Products/Debug/RecordMeet.app/Contents/MacOS/RecordMeet --chunks file.mp3`. `-key value` arguments override a saved setting for that run.
 
 ## Architecture
 
@@ -39,7 +39,7 @@ One app target `RecordMeet` (sources in `RecordMeet/`). New files in the folders
 | `App/` | `main.swift`, `AppDelegate` (menu, recording lifecycle, development commands), `RecordingPanel` (the floating recording window), `PromptPanel` (the question when a meeting starts or ends), `SettingsWindow`, `StatusIcon`, `ReadmeScreenshots` and `Preview` (off-screen drawing) |
 | `Audio/` | `SystemAudioRecorder` (process tap), `MicRecorder`, `TrackWriter` and the shared clock, `RecordingSession`, `Exporter` (mix + MP3), `MeetingDetector` |
 | `Transcription/` | `Transcript` (engines enum, merge of tracks, text format), `AppleTranscriber`, `WhisperModel`, `CloudTranscriber`, `AudioChunker` (cuts speech out for the cloud engines) |
-| `Support/` | `Log`, `HotKeys` (Carbon global shortcuts), `Keychain` |
+| `Support/` | `Log`, `HotKeys` (Carbon global shortcuts), `Keychain`, `UpdateChecker` (asks GitHub for the latest release, on demand only) |
 
 ## Code rules and gotchas
 

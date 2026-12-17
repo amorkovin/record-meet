@@ -2,6 +2,12 @@
 
 Notable changes to Record Meet. Newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+#### Added
+
+- **About Record Meet in the menu.** Its submenu shows the app's name and version, has **Check for Updates…**, which asks GitHub for the latest release and offers to open its download page, and **Record Meet on GitHub**, which opens the project's page. The app checks for updates only when you ask it to.
+
 ## [0.3.0] - 2026-12-17
 
 #### Added

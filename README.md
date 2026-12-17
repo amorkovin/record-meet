@@ -123,6 +123,8 @@ A transcript is a plain text file next to the recording:
 4. A record circle appears in the menu bar. Start a recording from its menu, or press `⌃⌥⌘R`. macOS asks for the microphone and for audio from other apps (see [macOS permissions](#macos-permissions)).
 5. Stop the recording the same way. The MP3 and the transcript appear in `~/Music/Record Meet`.
 
+To update, choose **About Record Meet → Check for Updates…** in the menu. If a newer version is out, Record Meet offers to open its download page; install it the same way. The same submenu shows the version you have.
+
 To build the app yourself, see [Development](#development).
 
 ## Features

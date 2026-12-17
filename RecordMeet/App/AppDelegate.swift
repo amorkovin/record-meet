@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settings = SettingsModel()
     /// True when the current recording overlapped a detected meeting, so its end is worth a question.
     private var recordingSawMeeting = false
+    private var isCheckingForUpdates = false
 
     // MARK: - Settings
 
@@ -155,6 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     ///   --chunks <audio file>                  log how the file is cut for the cloud engines
     ///   --test-record <seconds> --pause-test   pauses seconds 3 to 6 of the test recording
     ///   --readme-screenshots <folder>          draw the README pictures, off screen
+    ///   --check-update                         log what the update check finds
     /// `--engine apple|whisper` and `--lang en|ru|auto` override the saved settings for the run.
     private func runDevelopmentCommand() {
         let arguments = CommandLine.arguments
@@ -248,6 +250,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Log.write("Key check for \(provider.title): \(await provider.verify(apiKey: key))")
                 self.quitIfRequested()
             }
+        } else if arguments.contains("--check-update") {
+            // What the update check finds; shows no window.
+            quitWhenIdle = true
+            Task { @MainActor in
+                do {
+                    switch try await UpdateChecker.check() {
+                    case .upToDate: Log.write("Update check: \(UpdateChecker.currentVersion) is up to date")
+                    case .available(let version, let page):
+                        Log.write("Update check: \(version) is available at \(page.absoluteString), this is \(UpdateChecker.currentVersion)")
+                    }
+                } catch {
+                    Log.write("Update check failed: \(error.localizedDescription)")
+                }
+                self.quitIfRequested()
+            }
         } else if arguments.contains("--settings") {
             SettingsWindowController.shared.show(settings)
         } else if arguments.contains("--download-whisper") {
@@ -305,6 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         preferences.keyEquivalentModifierMask = [.command]
         menu.addItem(preferences)
         menu.addItem(.separator())
+        menu.addItem(aboutItem())
         menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
@@ -346,6 +364,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         actions.addItem(cancel)
         row.submenu = actions
         return row
+    }
+
+    /// The app's name and version, the update check and the way to its page, in a submenu.
+    private func aboutItem() -> NSMenuItem {
+        let about = NSMenuItem(title: "About Record Meet", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.addItem(disabled("Record Meet \(UpdateChecker.currentVersion)"))
+        submenu.addItem(isCheckingForUpdates
+            ? disabled("Checking for Updates…")
+            : item("Check for Updates…", #selector(checkForUpdates)))
+        submenu.addItem(.separator())
+        submenu.addItem(item("Record Meet on GitHub", #selector(openRepository)))
+        about.submenu = submenu
+        return about
     }
 
     private func item(_ title: String, _ action: Selector, shortcut: ShortcutAction? = nil) -> NSMenuItem {
@@ -415,6 +447,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openSettings() {
         SettingsWindowController.shared.show(settings)
+    }
+
+    @objc private func openRepository() {
+        NSWorkspace.shared.open(UpdateChecker.repository)
+    }
+
+    @objc private func checkForUpdates() {
+        guard !isCheckingForUpdates else { return }
+        isCheckingForUpdates = true
+        Task { @MainActor in
+            defer { self.isCheckingForUpdates = false }
+            do {
+                let outcome = try await UpdateChecker.check()
+                NSApp.activate(ignoringOtherApps: true)
+                let alert = NSAlert()
+                switch outcome {
+                case .upToDate:
+                    alert.messageText = "Record Meet is up to date"
+                    alert.informativeText = "Version \(UpdateChecker.currentVersion) is the latest one."
+                    alert.runModal()
+                case .available(let version, let page):
+                    alert.messageText = "Record Meet \(version) is available"
+                    alert.informativeText = "You have version \(UpdateChecker.currentVersion). The new one is on the releases page on GitHub."
+                    alert.addButton(withTitle: "Open Download Page")
+                    alert.addButton(withTitle: "Later")
+                    if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(page) }
+                }
+            } catch {
+                Log.write("Update check failed: \(error.localizedDescription)")
+                self.showError("Couldn't check for updates", error)
+            }
+        }
     }
 
     @objc private func transcribeFile() {
