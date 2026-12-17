@@ -2,6 +2,12 @@
 
 Notable changes to Record Meet. Newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+#### Added
+
+- **Slack huddles are detected and recorded.** A huddle in the Slack app, or in Slack open in a browser, brings up the question with the **Record** button, and **Meeting app only** now captures Slack's audio too. Recording a voice or video clip in Slack also uses the microphone, so it brings up the same question.
+
 ## [0.2.1] - 2026-12-07
 
 #### Fixed

@@ -114,7 +114,7 @@ private struct GeneralSettings: View {
 
             Section {
                 Toggle("Offer to record when a meeting starts", isOn: Binding(get: { !skipMeetingPrompt }, set: { skipMeetingPrompt = !$0 }))
-                Text("Record Meet notices calls in Microsoft Teams, Zoom, and Google Meet and asks whether to record them.")
+                Text("Record Meet notices calls in Microsoft Teams, Zoom, Slack, and Google Meet and asks whether to record them.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -227,7 +227,7 @@ private struct RecordingSettings: View {
                     Text("All computer audio").tag(SystemAudioRecorder.Source.allSystem.rawValue)
                 }
                 .pickerStyle(.radioGroup)
-                Text("“Meeting app only” captures audio from Microsoft Teams, Zoom, and the browser running the meeting; music and notifications from other apps stay out of the recording. The change takes effect with the next recording.")
+                Text("“Meeting app only” captures audio from Microsoft Teams, Zoom, Slack, and the browser running the meeting; music and notifications from other apps stay out of the recording. The change takes effect with the next recording.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

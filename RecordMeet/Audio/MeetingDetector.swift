@@ -6,7 +6,7 @@ struct Meeting: Equatable {
     var title: String
     /// Goes into the recording's file name.
     var shortName: String
-    /// Bundle identifier prefixes of the browser the meeting runs in; empty for Teams and Zoom apps.
+    /// Bundle identifier prefixes of the browser the meeting runs in; empty for the Teams, Zoom and Slack apps.
     var browserPrefixes: [String] = []
 }
 
@@ -22,6 +22,8 @@ struct Browser {
 /// The apps meetings happen in.
 enum MeetingApps {
     static let zoomPrefix = "us.zoom"
+    /// The Slack app and its helpers, one of which holds the microphone during a huddle.
+    static let slackPrefix = "com.tinyspeck.slackmacgap"
 
     static let browsers = [
         Browser(name: "Google Chrome", bundleID: "com.google.Chrome", audioPrefixes: ["com.google.Chrome"]),
@@ -42,6 +44,9 @@ enum MeetingApps {
             (#"meet\.google\.com/[a-z]{3,}-[a-z]{3,}-[a-z]{3,}"#, "Google Meet"),
             (#"zoom\.us/wc/"#, "Zoom"),
             (#"teams\.(microsoft\.com|live\.com|cloud\.microsoft)"#, "Microsoft Teams"),
+            // Last: a huddle does not change the address of the Slack tab, and that tab is
+            // often open next to a meeting in another service.
+            (#"app\.slack\.com/"#, "Slack"),
         ]
         return patterns.first { urls.range(of: $0.0, options: .regularExpression) != nil }?.1
     }
@@ -55,9 +60,9 @@ enum MeetingApps {
         set { lock.withLock { browserPrefixes = newValue } }
     }
 
-    /// What "record only the meeting app" captures: Teams, Zoom and the browser of the detected meeting.
+    /// What "record only the meeting app" captures: Teams, Zoom, Slack and the browser of the detected meeting.
     static func recordingProcesses() -> [AudioObjectID] {
-        let prefixes = [zoomPrefix] + recordingBrowserPrefixes
+        let prefixes = [zoomPrefix, slackPrefix] + recordingBrowserPrefixes
         return Array(Set(teamsAudioProcesses() + audioProcesses(bundlePrefixes: prefixes))).sorted()
     }
 }
@@ -139,6 +144,9 @@ final class MeetingDetector {
         if isCapturing(audioProcesses(bundlePrefixes: [MeetingApps.zoomPrefix])) {
             return Meeting(title: "Meeting in Zoom", shortName: "Zoom")
         }
+        if isCapturing(audioProcesses(bundlePrefixes: [MeetingApps.slackPrefix])) {
+            return Meeting(title: "Huddle in Slack", shortName: "Slack")
+        }
         var found: Meeting?
         for browser in MeetingApps.browsers {
             guard isCapturing(audioProcesses(bundlePrefixes: browser.audioPrefixes)) else {
@@ -175,7 +183,7 @@ final class MeetingDetector {
 
         switch state.result {
         case .meeting(let name):
-            return Meeting(title: "Meeting in \(name)", shortName: name.replacingOccurrences(of: "Microsoft ", with: ""),
+            return Meeting(title: name == "Slack" ? "Huddle in Slack" : "Meeting in \(name)", shortName: name.replacingOccurrences(of: "Microsoft ", with: ""),
                            browserPrefixes: browser.audioPrefixes)
         case .unknown: return unidentified
         case .noMeeting, nil: return nil

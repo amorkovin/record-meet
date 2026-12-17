@@ -1,6 +1,6 @@
 # Record Meet
 
-**Records your meetings and turns them into text, from the Mac menu bar.** Record Meet notices when a call starts in Microsoft Teams, Zoom or Google Meet and offers to record it. When you stop, you get one MP3 and a transcript that says who spoke: you or the other participants.
+**Records your meetings and turns them into text, from the Mac menu bar.** Record Meet notices when a call starts in Microsoft Teams, Zoom, Slack or Google Meet and offers to record it. When you stop, you get one MP3 and a transcript that says who spoke: you or the other participants.
 
 <p align="center">
   <picture>
@@ -19,10 +19,10 @@
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/feature-apps-dark.png">
-        <img src="docs/screenshots/feature-apps-light.png" alt="The names Microsoft Teams, Zoom, Google Meet and any other app, with an arrow down to the recording window" width="400">
+        <img src="docs/screenshots/feature-apps-light.png" alt="The names Microsoft Teams, Zoom, Slack, Google Meet and any other app, with an arrow down to the recording window" width="400">
       </picture>
       <br><b>Records any meeting</b><br>
-      Microsoft Teams, Zoom, Google Meet in the browser, or any other app: switch to <b>All computer audio</b> and everything the Mac plays is recorded. Both sides of the call end up in one MP3.
+      Microsoft Teams, Zoom, Slack huddles, Google Meet in the browser, or any other app: switch to <b>All computer audio</b> and everything the Mac plays is recorded. Both sides of the call end up in one MP3.
     </td>
     <td width="50%" valign="top">
       <picture>
@@ -165,7 +165,7 @@ Quitting during a recording does not lose it: Record Meet stops, saves the MP3 a
 
 | What to record | What goes into the recording |
 |---|---|
-| Meeting app only | Audio from Microsoft Teams, Zoom and the browser that runs the meeting |
+| Meeting app only | Audio from Microsoft Teams, Zoom, Slack and the browser that runs the meeting |
 | All computer audio | Everything the Mac plays |
 
 Your microphone is recorded in both cases unless you turn it off. With **Keep separate tracks**, two extra files stay next to the recording: the participants' voices and your microphone.

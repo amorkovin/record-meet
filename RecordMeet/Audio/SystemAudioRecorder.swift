@@ -5,7 +5,7 @@ import CoreAudio
 /// No virtual audio driver is involved and playback is not affected.
 final class SystemAudioRecorder {
     enum Source: String {
-        case teams      // only the meeting apps: Teams, Zoom, the browser of a detected meeting
+        case teams      // only the meeting apps: Teams, Zoom, Slack, the browser of a detected meeting
         case allSystem  // everything the Mac plays
     }
 

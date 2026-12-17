@@ -4,7 +4,7 @@ Notes for Claude Code working on Record Meet.
 
 ## Project in one paragraph
 
-Record Meet is a personal macOS menu-bar app that records meetings and transcribes them. It captures the participants' voices from the meeting app (Microsoft Teams, Zoom, or the browser running the meeting) through a Core Audio process tap, and the user's voice from the microphone, as two tracks on one clock. On stop it mixes them into a single MP3 and writes a transcript with "Me" / "Participants" labels, using Apple's built-in speech recognition, a local Whisper model (WhisperKit), OpenAI or Google Gemini. It notices when a meeting starts and offers to record it. The owner communicates in Russian.
+Record Meet is a personal macOS menu-bar app that records meetings and transcribes them. It captures the participants' voices from the meeting app (Microsoft Teams, Zoom, Slack, or the browser running the meeting) through a Core Audio process tap, and the user's voice from the microphone, as two tracks on one clock. On stop it mixes them into a single MP3 and writes a transcript with "Me" / "Participants" labels, using Apple's built-in speech recognition, a local Whisper model (WhisperKit), OpenAI or Google Gemini. It notices when a meeting starts and offers to record it. The owner communicates in Russian.
 
 ## Decisions
 

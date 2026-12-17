@@ -23,7 +23,7 @@ final class RecordingSession {
     private let system: SystemAudioRecorder
     private var mic: MicRecorder?
 
-    /// `name` goes into the file names: "Teams", "Zoom", "Google Meet", or "Meeting" when unknown.
+    /// `name` goes into the file names: "Teams", "Zoom", "Slack", "Google Meet", or "Meeting" when unknown.
     init(source: SystemAudioRecorder.Source, name: String, useMicrophone: Bool) throws {
         try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         let formatter = DateFormatter()

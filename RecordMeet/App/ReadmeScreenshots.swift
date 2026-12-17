@@ -157,6 +157,7 @@ enum ReadmeScreenshots {
                     HStack(spacing: 10) {
                         Chip(symbol: "video.fill", text: "Microsoft Teams")
                         Chip(symbol: "video.fill", text: "Zoom")
+                        Chip(symbol: "headphones", text: "Slack")
                     }
                     HStack(spacing: 10) {
                         Chip(symbol: "globe", text: "Google Meet")
